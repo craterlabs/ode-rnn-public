@@ -1,0 +1,20 @@
+#!/usr/bin/bash
+# Author:  Wilton
+
+# Use nohup on this to avoid interruptions
+# nohup sh schedule.sh > nohup.out &
+
+
+mkdir lightning_logs
+
+echo "Run 0: Mujuco 50" &&
+python train_int.py --experiment mujoco &> lightning_logs/intv0.out &&
+echo "Run 1: Mujoco 10" &&
+python train_int.py --experiment mujoco --data_set "data/Mujoco_10_int.h5" --sequence_length 9 &> lightning_logs/intv1.out &&
+
+echo "Run 2: Syn 0,1" &&
+python train_int.py --experiment syn &> lightning_logs/synintv0.out &&
+echo "Run 3: Syn 0.001" &&
+python train_int.py --experiment syn --data_set "0.001" &> lightning_logs/synintv1.out &&
+
+echo "Finished!"

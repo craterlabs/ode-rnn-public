@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Created on Thu May 21 10:51:13 2020
+
+@author: ahmed
+"""
+import os
+import sys
+import torch
+import torch.nn as nn
+from torchmetrics import functional as F  # Replacing torch.nn with torchmetrics
+
+from torch.utils.data import Dataset
+from torch.utils.data import DataLoader
+from argparse import ArgumentParser
+
+import pytorch_lightning as pl
+from torchdiffeq import odeint
+
+import numpy as np
+
+dir_path = os.path.dirname(os.path.realpath(__file__))
+p = os.path.join(dir_path, '../')
+sys.path.append(p)
+sys.path.append(dir_path)
+
+from ode_rnn_lightning.dataloader import ODEDataset
+
+#Network to learn the derivative function
+class FeedForwardNetwork(nn.Module): # Function for the ODE-Solver
+    def __init__(self, input_size):
+        super(FeedForwardNetwork, self).__init__()
+        self.layer1 = nn.Linear(input_size, 2*input_size)
+        self.relu = nn.ReLU()      
+        self.layer2 = nn.Linear(2*input_size, input_size) # Same size as input for Euler loop        
+        
+    def forward(self, t, x):
+        l1 = self.layer1(x)
+        out_relu = self.relu(l1)
+        output = self.layer2(out_relu)
+        return output
+     
+class ODE_Evolver(nn.Module):
+    def __init__(self, input_size, solver, step_size):
+        super(ODE_Evolver, self).__init__()    
+        self.ff = FeedForwardNetwork(input_size)
+        self.solver = solver
+        self.step_size = step_size
+        for param in self.ff.parameters():
+            param.requires_grad = True        
+        
+    def forward(self, y0, t):
+        if self.solver == "euler":
+            pred_y = odeint(self.ff, y0, t, method=self.solver, options=dict(step_size=self.step_size))     
+        else:
+            pred_y = odeint(self.ff, y0, t, method=self.solver, rtol=1e-3, atol=1e-4)
+        return pred_y
+
+class ODE_RNN(pl.LightningModule):
+    def __init__(self, hparams):
+        super().__init__()
+        
+        if torch.cuda.is_available():
+            device = torch.device('cuda')
+            print('Running on the GPU')
+            print(device)
+        else:
+            device = torch.device('cpu')
+            print('Running on the CPU')
+            
+        self.new_device = device
+        ### Unpack Hyperparameters ####
+        self.save_hyperparameters(hparams)
+        self.input_dim = self.hparams.input_dim
+        self.output_dim = self.hparams.output_dim
+        self.h1 = self.hparams.hidden_size
+        self.drop_prob = self.hparams.drop_out
+        self.data_set = self.hparams.data_set
+        self.batch_size = self.hparams.batch_size
+        self.sequence_length = self.hparams.sequence_length
+        self.solver = self.hparams.solver
+        self.step_size = self.hparams.step_size  # Only applies for Euler solver
+        
+        self.rnn = nn.GRU(input_size=self.input_dim, hidden_size=self.h1, batch_first=True).to(self.new_device)
+        self.evolver = ODE_Evolver(input_size=self.h1, solver=self.solver, step_size=self.step_size).to(self.new_device)
+             
+        self.ff1 = nn.Sequential(
+            nn.Dropout(p=self.drop_prob),
+            nn.Linear(in_features=self.h1, out_features=2*self.h1),
+            nn.ReLU(),
+            nn.Dropout(p=self.drop_prob),
+            nn.Linear(in_features=2*self.h1, out_features=self.output_dim)
+        ).to(self.new_device)
+
+    def get_unique_x(self, train_time_batch):
+        combined_tt, inverse_indices = torch.unique(torch.cat([ex for ex in train_time_batch]),
+                                                    sorted=True,
+                                                    return_inverse=True)
+        return combined_tt, inverse_indices
+    
+    def forward(self, input, train_time, final_jump):
+        # Append final jump to jump array
+        train_time = torch.cat((train_time, final_jump.unsqueeze(-1)), dim=1)
+        
+        combined_tt, inverse_indices = self.get_unique_x(train_time)
+
+        batch_size = input.shape[0]
+        sequence_len = train_time.shape[1]
+        input_dim = input.shape[2]
+        
+        inverse_indices_batch = inverse_indices.view(-1, sequence_len)
+        seq_offset = torch.zeros([batch_size, 1], dtype=torch.int32).to(self.new_device)
+        out_rnn_last = torch.zeros([batch_size, self.h1]).to(self.new_device)
+        evolver_h = torch.zeros([1, batch_size, self.h1]).to(self.new_device)
+        max_seq_index = sequence_len - 1
+        
+        out_rnn_last_shape = out_rnn_last.shape[1]
+        
+#         print(len(combined_tt))
+        for timestep in range(0, len(combined_tt)):
+            t_seq = combined_tt[timestep]
+            t_seq = t_seq.view(-1,1)
+
+            if timestep > 0:
+                t_seq = combined_tt[timestep-1:timestep+1]
+            else:
+                t_seq = combined_tt[timestep]
+            t_seq = t_seq.view(-1,1)
+
+            # Evolve hidden state in time for all samples
+            evolver_h2 = self.evolver(out_rnn_last.clone(), t_seq.squeeze(1)) # do the evolver always
+            evolver_h = evolver_h2[-1,:,:].unsqueeze(0)
+
+            # If the current time is beyond the last timestep for a given sample
+            # we do not want evolver to keep progressing, overwrite result with
+            # previous out_rnn_last
+            current_offset_value = torch.gather(inverse_indices_batch, 1, seq_offset.long()).to(self.new_device)  
+
+            evolver_mask_input = (current_offset_value > timestep).repeat(1, self.h1)
+            if evolver_mask_input.any():
+                evolver_mask_output = evolver_mask_input.unsqueeze(2).permute(2,0,1)
+
+                rnn_completed_samples = out_rnn_last[evolver_mask_input]
+                evolver_h[evolver_mask_output] = rnn_completed_samples
+                
+            # Only perforn RNN on samples that have features at the current time
+            batch_mask = (current_offset_value == timestep) # which sequence in the batch has the same timestamp
+
+            # Exclude last entry of each sequence from the mask (last jump, can't apply RNN)
+            batch_mask = batch_mask & (seq_offset != max_seq_index)
+
+            # Check if there are any RNN entries to perform
+            if not batch_mask.any():
+                # If not, copy output of evolver
+                out_rnn_last = evolver_h.squeeze(0)
+            else:
+                # If there are entries, mask them, apply RNN, and combine output with unchanged h
+
+            
+                # Use repeated masking to match the dimensions with input sequence dimensions
+                mask_for_train_input_seq = batch_mask.unsqueeze(1).repeat(1, input.shape[1], input_dim)
+                # Extract rows from the batch:
+                subset_train_input = input[mask_for_train_input_seq].view(-1, input.shape[1], input_dim)
+                # Extract columns:
+                current_input = torch.gather(subset_train_input, 
+                                            1, 
+                                            seq_offset[batch_mask]\
+                                            .unsqueeze(1).unsqueeze(1).repeat(1,1,input_dim).long())   
+                    
+                mask_for_evolver = batch_mask.unsqueeze(1).repeat(1, self.h1, 1)
+                
+                # 2-step mask for evolver:
+                evolver_temp = evolver_h[mask_for_evolver.permute(2,0,1)].view(-1, self.h1)
+                evolver_temp = evolver_temp.unsqueeze(1).permute(1,0,2)
+                
+                # Apply RNN on the selected current_input:
+                out_rnn_batch, evolver_temp = self.rnn(current_input, evolver_temp)
+                        
+                # Update current out_rnn output value only for the masked rows in the batch:
+                mask_for_out_rnn_last = batch_mask.repeat(1, out_rnn_last_shape)
+    #             print(timestep)
+                out_rnn_last[mask_for_out_rnn_last] = out_rnn_batch.view(1,-1)
+            
+
+                # Update the sequence offset for the masked rows on which processing has just been done.
+                max_index_tensor = torch.tensor([max_seq_index]).repeat(seq_offset[batch_mask].shape[0])
+                
+                # Don't overflow the index while updating sequence offset, increase index only till the max_seq_length
+                seq_offset[batch_mask] = torch.min(seq_offset[batch_mask] + 1, max_index_tensor.to(self.new_device).int() )
+                
+
+        ### fully connected after all the timesteps for the last timestep prediction   
+        output_pre = self.ff1(out_rnn_last)
+        output = output_pre.squeeze(0)
+        assert list(output.shape) == [batch_size, self.output_dim]
+        return output.squeeze(1)
+    
+    def configure_optimizers(self):
+        optimizer = torch.optim.Adam(self.parameters(), lr=0.01)
+        return optimizer
+
+    def training_step(self, batch, batch_idx):
+        trainX, trainX_jump, train_jump, trainY, _ = batch
+        output = self.forward(trainX, trainX_jump, train_jump)  # Pass the x_jumps as separate argument
+
+        loss = self.MSE_loss(output, trainY)
+        l1_loss = self.l1_loss(output, trainY)
+
+        self.log('train_loss', loss, sync_dist=True, on_epoch=True, on_step=False, prog_bar=True)
+        self.log('train_l1_loss', l1_loss, sync_dist=True, on_step=False, on_epoch=True)
+        return loss
+
+    def validation_step(self, batch, batch_idx):
+        testX, testX_jump, test_jump, testY, _ = batch
+        output = self.forward(testX, testX_jump, test_jump)
+
+        loss = self.MSE_loss(output, testY)
+        l1_loss = self.l1_loss(output, testY)
+        return {'val_loss': loss, 'val_l1_loss': l1_loss, 'output': output, 'testY': testY}
+
+    def test_step(self, batch, batch_idx):
+        return self.validation_step(batch, batch_idx)  # Just do the same as validation step
+
+    def validation_epoch_end(self, outputs):
+        output = torch.cat([x['output'] for x in outputs], dim=0)
+        testY = torch.cat([x['testY'] for x in outputs], dim=0)
+        avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
+        avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
+        avg_r2_score = F.r2_score(output, testY)
+        self.log('val_loss', avg_loss, sync_dist=True)
+        self.log('val_rmse_loss', avg_loss.sqrt(), sync_dist=True)
+        self.log('val_l1_loss', avg_l1_loss, sync_dist=True)
+        self.log('val_r2_score', avg_r2_score, sync_dist=True)
+    
+    def test_epoch_end(self, outputs):
+        output = torch.cat([x['output'] for x in outputs], dim=0)
+        testY = torch.cat([x['testY'] for x in outputs], dim=0)
+        avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
+        avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
+        avg_r2_loss = F.r2_score(output, testY)  # I meant r2 score, not loss
+        self.log('test_loss', avg_loss, sync_dist=True)
+        self.log('test_rmse_loss', avg_loss.sqrt(), sync_dist=True)
+        self.log('test_l1_loss', avg_l1_loss, sync_dist=True)
+        self.log('test_r2_score', avg_r2_loss, sync_dist=True)
+
+    def MSE_loss(self, logits, labels):
+        return F.mean_squared_error(logits, labels)
+
+    def l1_loss(self, logits, labels):
+        return F.mean_absolute_error(logits, labels)

@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Created on Thu May 21 10:51:13 2020
+
+@author: ahmed
+"""
+import os
+import sys
+import torch
+import torch.nn as nn
+from torchmetrics import functional as F  # Replacing torch.nn with torchmetrics
+
+from torch.utils.data import Dataset
+from torch.utils.data import DataLoader
+from argparse import ArgumentParser
+
+import pytorch_lightning as pl
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+dir_path = os.path.dirname(os.path.realpath(__file__))
+p = os.path.join(dir_path, '../')
+sys.path.append(p)
+sys.path.append(dir_path)
+
+from ode_rnn_lightning.dataloader import ODEDataset
+
+
+class Evolver(nn.Module):
+    # For the new modes, hyperparameters are num_steps_adaptive for 'adaptive_fixed' mode and growth_factor for 'adaptive_geometric' mode
+    def __init__(self, input_size, step_size, device, mode='fixed_dt', num_steps_adaptive=5, dynamic_step_growth_factor=1.5):
+        super().__init__()
+
+        self.device = device
+        self.step_size = step_size
+        self.mode = mode
+        if mode == 'adaptive_fixed':
+            print(f"Mode: {mode}, num_steps_adaptive: {num_steps_adaptive}")
+            self.num_steps_adaptive = num_steps_adaptive
+        elif mode == 'adaptive_geometric':
+            print(f"Mode: {mode}, step_size: {step_size}, dynamic_step_growth_factor: {dynamic_step_growth_factor}")
+            self.dynamic_step_growth_factor = dynamic_step_growth_factor
+            self.dynamic_step_growth_factor_log = torch.log(torch.tensor(dynamic_step_growth_factor).to(device=device))
+        else:
+            print(f"Mode: {mode}, step_size: {step_size}")
+
+        self.ff = nn.Sequential(
+            nn.Linear(in_features=input_size, out_features=2*input_size),
+            nn.ReLU(),
+            nn.Linear(in_features=2*input_size, out_features=input_size)
+        ).to(self.device)
+
+
+    def forward(self, input, jumps):
+        #mask ~ [batch_size]
+        #input ~ [batch_size, 1, input_size]
+
+        batch_size = input.shape[0]
+        hidden_size = input.shape[2]
+        h = input
+
+        # Fixed number of steps N mode
+        if self.mode == 'adaptive_fixed':
+
+            num_steps_adaptive = self.num_steps_adaptive
+            adaptive_time_step = (jumps / float(num_steps_adaptive)).view(-1, 1, 1)
+                        
+            for i in range(0, num_steps_adaptive):
+                mask = (i * adaptive_time_step < jumps.view(-1, 1, 1))
+                a = self.ff(h)
+                h = h + (a * mask * adaptive_time_step)
+
+        # Geometric sequence mode 
+        elif self.mode == 'adaptive_geometric':
+            growth_factor = self.dynamic_step_growth_factor
+
+            # Since self.dynamic_step_growth_factor_log and "jumps" ended up on different cuda devices
+            # I need to move self.dynamic_step_growth_factor_log to match with "jumps"
+            num_iter = torch.log((growth_factor - 1) * jumps / self.step_size + 1) / self.dynamic_step_growth_factor_log.to(device=jumps.device)
+
+            max_iter = torch.ceil(torch.max(num_iter)).to(torch.int)
+
+            delta_t_remaining = jumps.view(-1, 1, 1)
+
+            cur_delta_t_counter = torch.zeros_like(h[0:1, 0, 0])
+            cur_delta_t_counter[0] = self.step_size
+
+            for i in range(max_iter):
+                #Step in the current delta t OR to the exact value needed to finish if its smaller than delta
+                cur_delta = torch.min(cur_delta_t_counter, delta_t_remaining)
+
+                a = self.ff(h) 
+                h = h + a * cur_delta
+
+                delta_t_remaining = delta_t_remaining - cur_delta
+
+                cur_delta_t_counter = cur_delta_t_counter * growth_factor
+
+        # Default current mode, fixed delta t's 'fixed_dt'
+        else:
+            num_steps = (jumps/self.step_size).long()
+            max_steps = num_steps.max().item()
+
+            for i in range(1, max_steps+1):
+                mask = (i <= num_steps).float()
+                mask = mask.reshape(-1, 1, 1).repeat(1, 1, hidden_size)
+                a = self.ff(h)
+                a = a*mask*self.step_size
+                h = h + a
+        
+        return h
+
+
+
+class ODE_RNN(nn.Module):
+
+    def __init__(self, input_size, hidden_size, step_size, device, mode, bypass_evolver):
+        super().__init__()
+
+        self.device = device
+        self.step_size = step_size
+        self.hidden_size = hidden_size
+        self.mode = mode
+        self.bypass_evolver = bypass_evolver
+
+        self.rnn = nn.GRU(input_size=input_size, hidden_size=hidden_size, batch_first=True).to(self.device)
+        self.evolver = Evolver(input_size=hidden_size, step_size=step_size, device=self.device, mode=self.mode).to(self.device)
+
+
+    def forward(self, input, jumps, initial_hidden_state=None):
+        #input = [batch_size, sequence_length, input_size]
+        #jumps = [batch_size, sequence_length]
+
+        batch_size = input.shape[0]
+        sequence_length = input.shape[1]
+
+        if initial_hidden_state is not None:
+            h = initial_hidden_state
+        else:
+            h = torch.zeros(1, batch_size, self.hidden_size).to(self.device)
+
+        output = torch.zeros(batch_size, sequence_length, self.hidden_size).to(self.device)
+        for i in range(sequence_length):
+            x = input[:, i:i+1, :]
+            if not self.bypass_evolver:
+                j = jumps[:,i]
+
+                h = h.permute(1, 0, 2)
+                h = self.evolver(h, j)
+                h = h.permute(1, 0, 2)
+            y, h = self.rnn(x, h)
+            output[:,i:i+1,:] = y
+        return output, h
+
+
+
+class Model(pl.LightningModule):
+
+    def __init__(self, hparams):
+        super().__init__()
+        
+        if torch.cuda.is_available():
+            device = torch.device('cuda')
+            print('Running on the GPU')
+        else:
+            device = torch.device('cpu')
+            print('Running on the CPU')
+        print(device)
+
+        self.new_device = device    
+        ### Unpack Hyperparameters ####
+        self.save_hyperparameters(hparams)
+        self.input_size = self.hparams.input_size
+        self.hidden_size = self.hparams.hidden_size
+        self.output_size = self.hparams.output_size
+        self.dropout = self.hparams.dropout
+        self.data_set = self.hparams.data_set
+        self.batch_size = self.hparams.batch_size
+        self.sequence_length = self.hparams.sequence_length
+        self.step_size = self.hparams.step_size
+        self.rescale_all = self.hparams.rescale_all
+        self.mode = self.hparams.mode
+        self.learning_rate = self.hparams.learning_rate
+        self.bypass_evolver = self.hparams.bypass_evolver if 'bypass_evolver' in hparams else False
+
+        # Check if `mode` is a valid mode. Otherwise revert it to 'fixed_dt'
+        if self.mode != 'adaptive_geometric' and self.mode != 'adaptive_fixed' and self.mode != 'fixed_dt':
+            print('Unknown mode! Reverting to default mode (fixed_dt)')
+            self.mode = 'fixed_dt'
+
+        self.embedding = nn.Linear(in_features=self.input_size, out_features=self.hidden_size).to(self.new_device)
+
+        self.rnn = ODE_RNN(input_size=self.hidden_size, hidden_size=self.hidden_size,
+                           device=self.new_device, step_size=self.step_size, mode=self.mode, 
+                           bypass_evolver=self.bypass_evolver).to(self.new_device)
+
+        self.output_evolver = Evolver(input_size=self.hidden_size, step_size=self.step_size,
+                                            device=self.new_device, mode=self.mode).to(self.new_device)
+        
+
+        if self.dropout:
+            self.ff = nn.Sequential(
+                nn.Dropout(p=0.4),
+                nn.Linear(in_features=self.hidden_size, out_features=2*self.hidden_size),
+                nn.ReLU(),
+                nn.Dropout(p=0.4),
+                nn.Linear(in_features=2*self.hidden_size, out_features=self.output_size)
+            ).to(self.new_device)
+
+        else:
+            self.ff = nn.Sequential(
+                nn.Linear(in_features=self.hidden_size, out_features=2 * self.hidden_size),
+                nn.ReLU(),
+                nn.Linear(in_features=2 * self.hidden_size, out_features=self.output_size)
+            ).to(self.new_device)
+
+
+    def forward(self, input, input_jump, final_jump):
+        # input = [batch_size, sequence_length, input_size]
+        # jumps = [batch_size, sequence_length]
+        batch_size = input.shape[0]
+        assert list(input.shape) == [batch_size, self.sequence_length, self.input_size]
+        assert list(input_jump.shape) == [batch_size, self.sequence_length]
+        assert list(final_jump.shape) == [batch_size]
+        
+        jumps = input_jump
+
+        embedded_input = self.embedding(input)
+
+        rnn_output, _ = self.rnn(embedded_input, jumps)
+        x = rnn_output[:,-1:,:]
+
+        if not self.bypass_evolver:
+            h = self.output_evolver(x, final_jump)
+            y = self.ff(h)
+        else:
+            y = self.ff(x)
+        output = y.squeeze()  # reshape(-1) is not suitable for output_size > 1
+        assert list(output.shape) == ([batch_size, self.output_size] if self.output_size > 1 else [batch_size])
+        return output
+    
+    def configure_optimizers(self):
+        optimizer = torch.optim.Adam(self.parameters(), lr=self.learning_rate)
+        return optimizer
+    
+    def training_step(self, batch, batch_idx):
+        trainX, trainX_jump, train_jump, trainY, _ = batch
+        output = self.forward(trainX, trainX_jump, train_jump)  # Pass the x_jumps as separate argument
+        
+        loss = self.MSE_loss(output, trainY)
+        l1_loss = self.l1_loss(output, trainY)
+        self.log('train_loss', loss, sync_dist=True, on_epoch=True, on_step=False, prog_bar=True)
+        self.log('train_l1_loss', l1_loss, sync_dist=True, on_step=False, on_epoch=True)
+        return loss
+    
+    def validation_step(self, batch, batch_idx):
+        testX, testX_jump, test_jump, testY, _ = batch
+        output = self.forward(testX, testX_jump, test_jump)
+        
+        loss = self.MSE_loss(output, testY)
+        l1_loss = self.l1_loss(output, testY)
+        return {'val_loss': loss, 'val_l1_loss': l1_loss, 'output': output, 'testY': testY}
+
+    def test_step(self, batch, batch_idx):
+        return self.validation_step(batch, batch_idx)  # Just do the same as validation step
+    
+    def validation_epoch_end(self, outputs):
+        output = torch.cat([x['output'] for x in outputs], dim=0)
+        testY = torch.cat([x['testY'] for x in outputs], dim=0)
+        avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
+        avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
+        avg_r2_loss = F.r2_score(output, testY)  # I meant r2 score, not loss. Avg of r2 scores isnt the right r2 score
+        self.log('val_loss', avg_loss, sync_dist=True)
+        self.log('val_rmse_loss', avg_loss.sqrt(), sync_dist=True)
+        self.log('val_l1_loss', avg_l1_loss, sync_dist=True)
+        self.log('val_r2_score', avg_r2_loss, sync_dist=True)
+
+        # Add predicted vs. truth plot to Tensorboard, but only if self.output_size is 1 (data)
+        if self.output_size == 1:
+            fig, ax = plt.subplots(figsize=(10, 6))
+            ax.scatter(output.cpu().numpy(), testY.cpu().numpy())
+            ax.plot([0, 5], [0, 5])
+            self.logger.experiment.add_figure('test', fig, self.current_epoch)
+    
+    def test_epoch_end(self, outputs):
+        output = torch.cat([x['output'] for x in outputs], dim=0)
+        testY = torch.cat([x['testY'] for x in outputs], dim=0)
+        avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
+        avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
+        avg_r2_loss = F.r2_score(output, testY)  # I meant r2 score, not loss
+        self.log('test_loss', avg_loss, sync_dist=True)
+        self.log('test_rmse_loss', avg_loss.sqrt(), sync_dist=True)
+        self.log('test_l1_loss', avg_l1_loss, sync_dist=True)
+        self.log('test_r2_score', avg_r2_loss, sync_dist=True)
+
+    def MSE_loss(self, logits, labels):
+        return F.mean_squared_error(logits, labels)
+
+    def l1_loss(self, logits, labels):
+        return F.mean_absolute_error(logits, labels)
