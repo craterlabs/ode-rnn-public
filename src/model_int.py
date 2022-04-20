@@ -1,11 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 """
-Created on Thu May 21 10:51:13 2020
-
-@author: ahmed
+@author: Ahmed Khorshid, Ting Fung Lam, Yony Bresler, Khalid Eidoo
+@license: Crater Labs (C)
 """
 import os
 import sys

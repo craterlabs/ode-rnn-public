@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-
-@author: wilton
+@author: Ting Fung Lam, Yony Bresler, Ahmed Khorshid, Khalid Eidoo
+@license: Crater Labs (C)
 """
 import numpy as np
 import torch
