@@ -17,16 +17,11 @@ from datetime import datetime
 from argparse import ArgumentParser
 from sklearn import metrics
 
-dir_path = os.path.dirname(os.path.realpath('train_int.py'))
-p = os.path.join(dir_path, '../')
-sys.path.append(p)
-sys.path.append(dir_path)
-
 import pytorch_lightning as pl
 
-from ode_rnn_lightning.model_int import ODE_RNN
-from ode_rnn_lightning.dataloader import MujocoDataModule
-from ode_rnn_lightning.dataloader_syn import SynDataModule
+from model_int import ODE_RNN
+from dataloader import MujocoDataModule
+from dataloader_syn import SynDataModule
 from pytorch_lightning.callbacks import ModelCheckpoint
 from pytorch_lightning.callbacks.early_stopping import EarlyStopping
 

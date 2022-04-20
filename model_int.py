@@ -22,12 +22,7 @@ from torchdiffeq import odeint
 
 import numpy as np
 
-dir_path = os.path.dirname(os.path.realpath(__file__))
-p = os.path.join(dir_path, '../')
-sys.path.append(p)
-sys.path.append(dir_path)
-
-from ode_rnn_lightning.dataloader import ODEDataset
+from dataloader import ODEDataset
 
 #Network to learn the derivative function
 class FeedForwardNetwork(nn.Module): # Function for the ODE-Solver
@@ -119,7 +114,6 @@ class ODE_RNN(pl.LightningModule):
         
         out_rnn_last_shape = out_rnn_last.shape[1]
         
-#         print(len(combined_tt))
         for timestep in range(0, len(combined_tt)):
             t_seq = combined_tt[timestep]
             t_seq = t_seq.view(-1,1)
@@ -181,7 +175,6 @@ class ODE_RNN(pl.LightningModule):
                         
                 # Update current out_rnn output value only for the masked rows in the batch:
                 mask_for_out_rnn_last = batch_mask.repeat(1, out_rnn_last_shape)
-    #             print(timestep)
                 out_rnn_last[mask_for_out_rnn_last] = out_rnn_batch.view(1,-1)
             
 

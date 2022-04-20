@@ -20,12 +20,7 @@ import pytorch_lightning as pl
 import numpy as np
 import matplotlib.pyplot as plt
 
-dir_path = os.path.dirname(os.path.realpath(__file__))
-p = os.path.join(dir_path, '../')
-sys.path.append(p)
-sys.path.append(dir_path)
-
-from ode_rnn_lightning.dataloader import ODEDataset
+from dataloader import ODEDataset
 
 
 class Evolver(nn.Module):
