@@ -102,22 +102,22 @@ if __name__ == '__main__':
         params = json.load(f)
         f.close()
     
-    input_size = params['input_size']
-    hidden_size = params['hidden_size']
-    output_size = params['output_size']
-    dropout = params['dropout'] 
-    data_set = params['data_set']
-    batch_size = params['batch_size']  # Remember to divide the batch_size by num_gpu yourself if using multi_gpu
-    sequence_length = params['sequence_length']
-    step_size = params['step_size']
-    rescale_all = params['rescale_all']
-    multi_gpu = params['multi_gpu']
-    num_epochs = params['num_epochs']
-    learning_rate = params['learning_rate']
-    mode = params['mode']
+    input_size: int = params['input_size']
+    hidden_size: int = params['hidden_size']
+    output_size: int = params['output_size']
+    dropout: bool = params['dropout'] 
+    data_set: str = params['data_set']
+    batch_size: int = params['batch_size']  # Remember to divide the batch_size by num_gpu yourself if using multi_gpu
+    sequence_length: int = params['sequence_length']
+    step_size: float = params['step_size']
+    rescale_all: bool = params['rescale_all']
+    multi_gpu: bool = params['multi_gpu']
+    num_epochs: int = params['num_epochs']
+    learning_rate: float = params['learning_rate']
+    mode: str = params['mode']
     # For RNN only baseline. If not specified it will be False
-    bypass_evolver = params['bypass_evolver'] if 'bypass_evolver' in params else False
-    gpus = params['gpus'] if 'gpus' in params else '0'  # Specifying what GPUs you want to use, otherwise use gpu 0
+    bypass_evolver: bool = params['bypass_evolver'] if 'bypass_evolver' in params else False
+    gpus: str = params['gpus'] if 'gpus' in params else '0'  # Specifying what GPUs you want to use, otherwise use gpu 0
 
     parser.add_argument('--input_size', type=int, default=input_size)
     parser.add_argument('--step_size', type=float, default=step_size)

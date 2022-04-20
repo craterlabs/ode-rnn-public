@@ -100,18 +100,18 @@ if __name__ == '__main__':
         params = json.load(f)
         f.close()
 
-    input_dim = params['input_dim']      # input_dim = 49
-    output_dim = params['output_dim']    # output_dim = 1
-    hidden_size = params['hidden_size']  # hidden_size = 30
-    drop_out = params['drop_out'] 
-    data_set = params['data_set']
-    batch_size = params['batch_size']
-    sequence_length = params['sequence_length']
-    multi_gpu = params['multi_gpu']
-    solver = params['solver']
-    step_size = params['step_size']
-    num_epochs = params['num_epochs']
-    gpus = params['gpus'] if 'gpus' in params else '0'  # Specifying what GPUs you want to use, otherwise use gpu 0
+    input_dim: int = params['input_dim']      # input_dim = 49
+    output_dim: int = params['output_dim']    # output_dim = 1
+    hidden_size: int = params['hidden_size']  # hidden_size = 30
+    drop_out: float = params['drop_out'] 
+    data_set: str = params['data_set']
+    batch_size: int = params['batch_size']
+    sequence_length: int = params['sequence_length']
+    multi_gpu: bool = params['multi_gpu']
+    solver: str = params['solver']
+    step_size: float = params['step_size']
+    num_epochs: int = params['num_epochs']
+    gpus: str = params['gpus'] if 'gpus' in params else '0'  # Specifying what GPUs you want to use, otherwise use gpu 0
 
     parser.add_argument('--input_dim', type=int, default=input_dim)
     parser.add_argument('--output_dim', type=int, default=output_dim)
