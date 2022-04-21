@@ -4,22 +4,12 @@
 @author: Ahmed Khorshid, Ting Fung Lam, Yony Bresler, Khalid Eidoo
 @license: Crater Labs (C)
 """
-import os
-import sys
 import torch
 import torch.nn as nn
-from torchmetrics import functional as F  # Replacing torch.nn with torchmetrics
-
-from torch.utils.data import Dataset
-from torch.utils.data import DataLoader
-from argparse import ArgumentParser
+from torchmetrics import functional as F
 
 import pytorch_lightning as pl
-
-import numpy as np
 import matplotlib.pyplot as plt
-
-from dataloader import ODEDataset
 
 
 class Evolver(nn.Module):
@@ -48,8 +38,8 @@ class Evolver(nn.Module):
 
 
     def forward(self, input, jumps):
-        #mask ~ [batch_size]
-        #input ~ [batch_size, 1, input_size]
+        # mask ~ [batch_size]
+        # input ~ [batch_size, 1, input_size]
 
         batch_size = input.shape[0]
         hidden_size = input.shape[2]
@@ -82,7 +72,7 @@ class Evolver(nn.Module):
             cur_delta_t_counter[0] = self.step_size
 
             for i in range(max_iter):
-                #Step in the current delta t OR to the exact value needed to finish if its smaller than delta
+                # Step in the current delta t OR to the exact value needed to finish if its smaller than delta
                 cur_delta = torch.min(cur_delta_t_counter, delta_t_remaining)
 
                 a = self.ff(h) 
@@ -124,8 +114,8 @@ class ODE_RNN(nn.Module):
 
 
     def forward(self, input, jumps, initial_hidden_state=None):
-        #input = [batch_size, sequence_length, input_size]
-        #jumps = [batch_size, sequence_length]
+        # input = [batch_size, sequence_length, input_size]
+        # jumps = [batch_size, sequence_length]
 
         batch_size = input.shape[0]
         sequence_length = input.shape[1]

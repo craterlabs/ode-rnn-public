@@ -4,12 +4,9 @@
 @author: Ting Fung Lam, Yony Bresler, Ahmed Khorshid, Khalid Eidoo
 @license: Crater Labs (C)
 """
-import numpy as np
 import torch
 from torch.utils.data import Dataset
-from sklearn.preprocessing import MinMaxScaler, StandardScaler
-from torch.autograd import Variable
-from torch.utils.data import DataLoader, TensorDataset
+from torch.utils.data import DataLoader
 from sklearn.model_selection import train_test_split
 import pytorch_lightning as pl
 import h5py

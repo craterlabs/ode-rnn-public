@@ -5,18 +5,12 @@
 @license: Crater Labs (C)
 """
 import os
-import sys
-import torch
 import json
-import numpy as np
-import pandas as pd
-import matplotlib.pyplot as plt
 
 import time
 from datetime import datetime
 
 from argparse import ArgumentParser
-from sklearn import metrics
 
 import pytorch_lightning as pl
 

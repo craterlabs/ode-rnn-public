@@ -4,30 +4,21 @@
 @author: Ahmed Khorshid, Ting Fung Lam, Yony Bresler, Khalid Eidoo
 @license: Crater Labs (C)
 """
-import os
-import sys
 import torch
 import torch.nn as nn
 from torchmetrics import functional as F
 
-from torch.utils.data import Dataset
-from torch.utils.data import DataLoader
-from argparse import ArgumentParser
-
 import pytorch_lightning as pl
 from torchdiffeq import odeint
 
-import numpy as np
 
-from dataloader import ODEDataset
-
-#Network to learn the derivative function
-class FeedForwardNetwork(nn.Module): # Function for the ODE-Solver
+# Network to learn the derivative function
+class FeedForwardNetwork(nn.Module):  # Function for the ODE-Solver
     def __init__(self, input_size):
         super(FeedForwardNetwork, self).__init__()
         self.layer1 = nn.Linear(input_size, 2*input_size)
         self.relu = nn.ReLU()      
-        self.layer2 = nn.Linear(2*input_size, input_size) # Same size as input for Euler loop        
+        self.layer2 = nn.Linear(2*input_size, input_size)  # Same size as input for Euler loop        
         
     def forward(self, t, x):
         l1 = self.layer1(x)
