@@ -8,7 +8,7 @@ import os
 import sys
 import torch
 import torch.nn as nn
-from torchmetrics import functional as F  # Replacing torch.nn with torchmetrics
+from torchmetrics import functional as F
 
 from torch.utils.data import Dataset
 from torch.utils.data import DataLoader
@@ -230,11 +230,11 @@ class ODE_RNN(pl.LightningModule):
         testY = torch.cat([x['testY'] for x in outputs], dim=0)
         avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
         avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
-        avg_r2_loss = F.r2_score(output, testY)  # I meant r2 score, not loss
+        avg_r2_score = F.r2_score(output, testY)
         self.log('test_loss', avg_loss, sync_dist=True)
         self.log('test_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('test_l1_loss', avg_l1_loss, sync_dist=True)
-        self.log('test_r2_score', avg_r2_loss, sync_dist=True)
+        self.log('test_r2_score', avg_r2_score, sync_dist=True)
 
     def MSE_loss(self, logits, labels):
         return F.mean_squared_error(logits, labels)

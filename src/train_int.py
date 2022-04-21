@@ -60,7 +60,6 @@ def main(hparams):
     )
      
     # Do NOT use multi_gpu because its much slower unless for testing purposes
-    # Remember to remove 'limit_train_batches=2, limit_val_batches=2' when done
     gpus = list(map(int, hparams.gpus.split(',')))  # cast string to list of ints
     if hparams.multi_gpu == True:
         print("#######Training on multi-gpu")
@@ -101,9 +100,9 @@ if __name__ == '__main__':
         params = json.load(f)
         f.close()
 
-    input_dim: int = params['input_dim']      # input_dim = 49
-    output_dim: int = params['output_dim']    # output_dim = 1
-    hidden_size: int = params['hidden_size']  # hidden_size = 30
+    input_dim: int = params['input_dim']
+    output_dim: int = params['output_dim']
+    hidden_size: int = params['hidden_size']
     drop_out: float = params['drop_out'] 
     data_set: str = params['data_set']
     batch_size: int = params['batch_size']
@@ -126,10 +125,6 @@ if __name__ == '__main__':
     parser.add_argument('--step_size', type=float, default=step_size)
     parser.add_argument('--num_epochs', type=int, default=num_epochs)
     parser.add_argument('--gpus', type=str, default=gpus)
-
-    # give the module a chance to add own params
-    # good practice to define LightningModule specific params in the module
-    # parser = Model.add_model_specific_args(parser)
 
     # parse params
     hparams, unknown = parser.parse_known_args()

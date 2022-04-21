@@ -23,7 +23,7 @@ from dataloader import ODEDataset
 
 
 class Evolver(nn.Module):
-    # For the new modes, hyperparameters are num_steps_adaptive for 'adaptive_fixed' mode and growth_factor for 'adaptive_geometric' mode
+    # Hyperparameters are num_steps_adaptive for 'adaptive_fixed' mode and growth_factor for 'adaptive_geometric' mode
     def __init__(self, input_size, step_size, device, mode='fixed_dt', num_steps_adaptive=5, dynamic_step_growth_factor=1.5):
         super().__init__()
 
@@ -231,7 +231,7 @@ class Model(pl.LightningModule):
             y = self.ff(h)
         else:
             y = self.ff(x)
-        output = y.squeeze()  # reshape(-1) is not suitable for output_size > 1
+        output = y.squeeze()
         assert list(output.shape) == ([batch_size, self.output_size] if self.output_size > 1 else [batch_size])
         return output
     
@@ -265,11 +265,11 @@ class Model(pl.LightningModule):
         testY = torch.cat([x['testY'] for x in outputs], dim=0)
         avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
         avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
-        avg_r2_loss = F.r2_score(output, testY)  # I meant r2 score, not loss. Avg of r2 scores isnt the right r2 score
+        avg_r2_score = F.r2_score(output, testY)  # Avg of r2 scores isnt the right r2 score
         self.log('val_loss', avg_loss, sync_dist=True)
         self.log('val_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('val_l1_loss', avg_l1_loss, sync_dist=True)
-        self.log('val_r2_score', avg_r2_loss, sync_dist=True)
+        self.log('val_r2_score', avg_r2_score, sync_dist=True)
 
         # Add predicted vs. truth plot to Tensorboard, but only if self.output_size is 1 (data)
         if self.output_size == 1:
@@ -283,11 +283,11 @@ class Model(pl.LightningModule):
         testY = torch.cat([x['testY'] for x in outputs], dim=0)
         avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
         avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
-        avg_r2_loss = F.r2_score(output, testY)  # I meant r2 score, not loss
+        avg_r2_score = F.r2_score(output, testY)
         self.log('test_loss', avg_loss, sync_dist=True)
         self.log('test_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('test_l1_loss', avg_l1_loss, sync_dist=True)
-        self.log('test_r2_score', avg_r2_loss, sync_dist=True)
+        self.log('test_r2_score', avg_r2_score, sync_dist=True)
 
     def MSE_loss(self, logits, labels):
         return F.mean_squared_error(logits, labels)

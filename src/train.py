@@ -60,7 +60,6 @@ def main(hparams):
     )
 
     # Enabled multi-GPU
-    # Remember to remove the limit batches when done!
     gpus = list(map(int, hparams.gpus.split(',')))  # cast string to list of ints
     if hparams.multi_gpu == True:
         print("#######Training on multi-gpu")
