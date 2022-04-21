@@ -157,9 +157,9 @@ class ODE_RNN(pl.LightningModule):
                 subset_train_input = input[mask_for_train_input_seq].view(-1, input.shape[1], input_dim)
                 # Extract columns:
                 current_input = torch.gather(subset_train_input, 
-                                            1, 
-                                            seq_offset[batch_mask]\
-                                            .unsqueeze(1).unsqueeze(1).repeat(1,1,input_dim).long())   
+                                             1, 
+                                             seq_offset[batch_mask] \
+                                             .unsqueeze(1).unsqueeze(1).repeat(1,1,input_dim).long())
                     
                 mask_for_evolver = batch_mask.unsqueeze(1).repeat(1, self.h1, 1)
                 

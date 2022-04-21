@@ -191,7 +191,7 @@ class Model(pl.LightningModule):
                            bypass_evolver=self.bypass_evolver).to(self.new_device)
 
         self.output_evolver = Evolver(input_size=self.hidden_size, step_size=self.step_size,
-                                            device=self.new_device, mode=self.mode).to(self.new_device)
+                                      device=self.new_device, mode=self.mode).to(self.new_device)
         
 
         if self.dropout:

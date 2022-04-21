@@ -52,7 +52,8 @@ def main(hparams):
         monitor='val_loss',
         mode='min'
     )
-    early_stopping_callback = EarlyStopping(monitor='val_loss',
+    early_stopping_callback = EarlyStopping(
+        monitor='val_loss',
         mode='min',
         verbose=True,
         patience=10,
@@ -65,16 +66,16 @@ def main(hparams):
         print("#######Training on multi-gpu")
         assert len(gpus) > 1, "Number of GPUs should be greater than 1"
         trainer = pl.Trainer(callbacks=[checkpoint_callback, early_stopping_callback],
-                            min_epochs=50,
-                            max_epochs=hparams.num_epochs, 
-                            gpus=gpus,
-                            strategy='ddp')
+                             min_epochs=50,
+                             max_epochs=hparams.num_epochs,
+                             gpus=gpus,
+                             strategy='ddp')
     else:
         assert len(gpus) == 1,  "Number of GPUs should be equal to 1"
         trainer = pl.Trainer(callbacks=[checkpoint_callback, early_stopping_callback],
-                        min_epochs=50,
-                        max_epochs=hparams.num_epochs, 
-                        gpus=gpus)
+                             min_epochs=50,
+                             max_epochs=hparams.num_epochs,
+                             gpus=gpus)
     
     trainer.fit(model, datamodule=dm)
     trainer.test(model, datamodule=dm, ckpt_path='best')
