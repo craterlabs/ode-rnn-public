@@ -59,23 +59,22 @@ class ODE_RNN(pl.LightningModule):
         self.save_hyperparameters(hparams)
         self.input_dim = self.hparams.input_dim
         self.output_dim = self.hparams.output_dim
-        self.h1 = self.hparams.hidden_size
+        self.hidden_size = self.hparams.hidden_size
         self.drop_prob = self.hparams.drop_out
-        self.data_set = self.hparams.data_set
         self.batch_size = self.hparams.batch_size
         self.sequence_length = self.hparams.sequence_length
         self.solver = self.hparams.solver
         self.step_size = self.hparams.step_size  # Only applies for Euler solver
         
-        self.rnn = nn.GRU(input_size=self.input_dim, hidden_size=self.h1, batch_first=True).to(self.new_device)
-        self.evolver = ODE_Evolver(input_size=self.h1, solver=self.solver, step_size=self.step_size).to(self.new_device)
+        self.rnn = nn.GRU(input_size=self.input_dim, hidden_size=self.hidden_size, batch_first=True).to(self.new_device)
+        self.evolver = ODE_Evolver(input_size=self.hidden_size, solver=self.solver, step_size=self.step_size).to(self.new_device)
              
-        self.ff1 = nn.Sequential(
+        self.output_ff = nn.Sequential(
             nn.Dropout(p=self.drop_prob),
-            nn.Linear(in_features=self.h1, out_features=2*self.h1),
+            nn.Linear(in_features=self.hidden_size, out_features=2*self.hidden_size),
             nn.ReLU(),
             nn.Dropout(p=self.drop_prob),
-            nn.Linear(in_features=2*self.h1, out_features=self.output_dim)
+            nn.Linear(in_features=2*self.hidden_size, out_features=self.output_dim)
         ).to(self.new_device)
 
     def get_unique_x(self, train_time_batch):
@@ -84,6 +83,7 @@ class ODE_RNN(pl.LightningModule):
                                                     return_inverse=True)
         return combined_tt, inverse_indices
     
+    # Perform forward pass by alternating ODE evolver with RNN on the combined unique times across the batch
     def forward(self, input, train_time, final_jump):
         # Append final jump to jump array
         train_time = torch.cat((train_time, final_jump.unsqueeze(-1)), dim=1)
@@ -94,53 +94,53 @@ class ODE_RNN(pl.LightningModule):
         sequence_len = train_time.shape[1]
         input_dim = input.shape[2]
         
+        # Maps [batch, sequence position] to its location in combined_tt
         inverse_indices_batch = inverse_indices.view(-1, sequence_len)
+        # For each batch entry, store the last sample that was sampled
         seq_offset = torch.zeros([batch_size, 1], dtype=torch.int32).to(self.new_device)
-        out_rnn_last = torch.zeros([batch_size, self.h1]).to(self.new_device)
-        evolver_h = torch.zeros([1, batch_size, self.h1]).to(self.new_device)
+        # Stores the latest hidden state from the RNN portion
+        rnn_output = torch.zeros([batch_size, self.hidden_size]).to(self.new_device)
+        # Stores the latest hidden state from the evolver
+        evolver_output = torch.zeros([1, batch_size, self.hidden_size]).to(self.new_device)
         max_seq_index = sequence_len - 1
         
-        out_rnn_last_shape = out_rnn_last.shape[1]
+        rnn_output_shape = rnn_output.shape[1]
         
         for timestep in range(0, len(combined_tt)):
-            t_seq = combined_tt[timestep]
-            t_seq = t_seq.view(-1,1)
-
             if timestep > 0:
-                t_seq = combined_tt[timestep-1:timestep+1]
+                prev_and_cur_time = combined_tt[timestep-1:timestep+1]
             else:
-                t_seq = combined_tt[timestep]
-            t_seq = t_seq.view(-1,1)
+                prev_and_cur_time = combined_tt[timestep] # avoid underflow for first iteration
+            prev_and_cur_time = prev_and_cur_time.view(-1,1)
 
-            # Evolve hidden state in time for all samples
-            evolver_h2 = self.evolver(out_rnn_last.clone(), t_seq.squeeze(1)) # do the evolver always
-            evolver_h = evolver_h2[-1,:,:].unsqueeze(0)
+            # Apply evolver on all samples
+            tmp_evolver_output = self.evolver(rnn_output.clone(), prev_and_cur_time.squeeze(1)) # do the evolver always
+            evolver_output = tmp_evolver_output[-1,:,:].unsqueeze(0) # Keep the hidden state of the second time
 
             # If the current time is beyond the last timestep for a given sample
             # we do not want evolver to keep progressing, overwrite result with
-            # previous out_rnn_last
+            # previous rnn_output
             current_offset_value = torch.gather(inverse_indices_batch, 1, seq_offset.long()).to(self.new_device)  
 
-            evolver_mask_input = (current_offset_value > timestep).repeat(1, self.h1)
+            evolver_mask_input = (current_offset_value > timestep).repeat(1, self.hidden_size)
             if evolver_mask_input.any():
                 evolver_mask_output = evolver_mask_input.unsqueeze(2).permute(2,0,1)
 
-                rnn_completed_samples = out_rnn_last[evolver_mask_input]
-                evolver_h[evolver_mask_output] = rnn_completed_samples
+                rnn_completed_samples = rnn_output[evolver_mask_input]
+                evolver_output[evolver_mask_output] = rnn_completed_samples
                 
-            # Only perforn RNN on samples that have features at the current time
+            # Now perform RNN, only on samples that have features at the current time
             batch_mask = (current_offset_value == timestep) # which sequence in the batch has the same timestamp
 
-            # Exclude last entry of each sequence from the mask (last jump, can't apply RNN)
+            # Exclude last entry of each sequence from the mask (final jump has no features, can't apply RNN)
             batch_mask = batch_mask & (seq_offset != max_seq_index)
 
             # Check if there are any RNN entries to perform
             if not batch_mask.any():
                 # If not, copy output of evolver
-                out_rnn_last = evolver_h.squeeze(0)
+                rnn_output = evolver_output.squeeze(0)
             else:
                 # If there are entries, mask them, apply RNN, and combine output with unchanged h
-
             
                 # Use repeated masking to match the dimensions with input sequence dimensions
                 mask_for_train_input_seq = batch_mask.unsqueeze(1).repeat(1, input.shape[1], input_dim)
@@ -152,18 +152,18 @@ class ODE_RNN(pl.LightningModule):
                                              seq_offset[batch_mask] \
                                              .unsqueeze(1).unsqueeze(1).repeat(1,1,input_dim).long())
                     
-                mask_for_evolver = batch_mask.unsqueeze(1).repeat(1, self.h1, 1)
+                mask_for_evolver = batch_mask.unsqueeze(1).repeat(1, self.hidden_size, 1)
                 
                 # 2-step mask for evolver:
-                evolver_temp = evolver_h[mask_for_evolver.permute(2,0,1)].view(-1, self.h1)
+                evolver_temp = evolver_output[mask_for_evolver.permute(2,0,1)].view(-1, self.hidden_size)
                 evolver_temp = evolver_temp.unsqueeze(1).permute(1,0,2)
                 
                 # Apply RNN on the selected current_input:
                 out_rnn_batch, evolver_temp = self.rnn(current_input, evolver_temp)
                         
                 # Update current out_rnn output value only for the masked rows in the batch:
-                mask_for_out_rnn_last = batch_mask.repeat(1, out_rnn_last_shape)
-                out_rnn_last[mask_for_out_rnn_last] = out_rnn_batch.view(1,-1)
+                mask_for_rnn_output = batch_mask.repeat(1, rnn_output_shape)
+                rnn_output[mask_for_rnn_output] = out_rnn_batch.view(1,-1)
             
 
                 # Update the sequence offset for the masked rows on which processing has just been done.
@@ -174,7 +174,7 @@ class ODE_RNN(pl.LightningModule):
                 
 
         ### fully connected after all the timesteps for the last timestep prediction   
-        output_pre = self.ff1(out_rnn_last)
+        output_pre = self.output_ff(rnn_output)
         output = output_pre.squeeze(0)
         assert list(output.shape) == [batch_size, self.output_dim]
         return output.squeeze(1)
