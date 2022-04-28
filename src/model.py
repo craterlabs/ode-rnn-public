@@ -156,6 +156,7 @@ class Model(pl.LightningModule):
         self.new_device = device    
         ### Unpack Hyperparameters ####
         self.save_hyperparameters(hparams)
+        self.experiment = self.hparams.experiment
         self.input_size = self.hparams.input_size
         self.hidden_size = self.hparams.hidden_size
         self.output_size = self.hparams.output_size
@@ -229,12 +230,33 @@ class Model(pl.LightningModule):
         optimizer = torch.optim.Adam(self.parameters(), lr=self.learning_rate)
         return optimizer
     
+    def masked_loss(self, output, target, l1):
+        """
+        For Physionet and MIMIC only. Calculate MSE or L1 losses only on observed data
+        """
+        dim = self.output_size
+        mask = target[:, dim:]  # separate the mask from target
+        target = target[:, :dim]
+        assert target.shape == output.shape
+        if l1:
+            loss = nn.functional.l1_loss(output, target, reduction='none')
+        else:
+            loss = nn.functional.mse_loss(output, target, reduction='none')
+        loss = (loss * mask.float()).sum()
+        loss_val = loss / mask.sum()
+        return loss_val
+
+    
     def training_step(self, batch, batch_idx):
         trainX, trainX_jump, train_jump, trainY, _ = batch
         output = self.forward(trainX, trainX_jump, train_jump)  # Pass the x_jumps as separate argument
         
-        loss = self.MSE_loss(output, trainY)
-        l1_loss = self.l1_loss(output, trainY)
+        if self.experiment == 'physionet':
+            loss = self.masked_loss(output, trainY, l1=False)
+            l1_loss = self.masked_loss(output, trainY, l1=True)
+        else:
+            loss = self.MSE_loss(output, trainY)
+            l1_loss = self.l1_loss(output, trainY)
         self.log('train_loss', loss, sync_dist=True, on_epoch=True, on_step=False, prog_bar=True)
         self.log('train_l1_loss', l1_loss, sync_dist=True, on_step=False, on_epoch=True)
         return loss
@@ -243,8 +265,12 @@ class Model(pl.LightningModule):
         testX, testX_jump, test_jump, testY, _ = batch
         output = self.forward(testX, testX_jump, test_jump)
         
-        loss = self.MSE_loss(output, testY)
-        l1_loss = self.l1_loss(output, testY)
+        if self.experiment == 'physionet':
+            loss = self.masked_loss(output, testY, l1=False)
+            l1_loss = self.masked_loss(output, testY, l1=True)
+        else:    
+            loss = self.MSE_loss(output, testY)
+            l1_loss = self.l1_loss(output, testY)
         return {'val_loss': loss, 'val_l1_loss': l1_loss, 'output': output, 'testY': testY}
 
     def test_step(self, batch, batch_idx):
@@ -255,7 +281,7 @@ class Model(pl.LightningModule):
         testY = torch.cat([x['testY'] for x in outputs], dim=0)
         avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
         avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
-        avg_r2_score = F.r2_score(output, testY)  # Avg of r2 scores isnt the right r2 score
+        avg_r2_score = 0 if self.experiment == 'physionet' else F.r2_score(output, testY)  # Avg of r2 scores isnt the right r2 score
         self.log('val_loss', avg_loss, sync_dist=True)
         self.log('val_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('val_l1_loss', avg_l1_loss, sync_dist=True)
