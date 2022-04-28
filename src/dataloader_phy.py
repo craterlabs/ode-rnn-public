@@ -16,18 +16,18 @@ output_dtype = torch.float32
 
 class ODEDataset(Dataset):
 
-    def __init__(self, dataset='data/physionet.h5',
+    def __init__(self, data_set='data/physionet.h5',
                  test_validation_split = 0.2, train_set=True, test_set=False,
                  device='cpu', diff=True):
         super(ODEDataset, self).__init__()
         
-        h5f = h5py.File(dataset, 'r')
+        h5f = h5py.File(data_set, 'r')
         self.time = h5f['time'][:]
         self.data = h5f['data'][:]
         self.mask = h5f['mask'][:]
         h5f.close()
 
-        self.len = self.time.shape[0]  # 8000
+        self.total_len = self.time.shape[0]  # 8000
         self.time_steps = self.time.shape[1]  # 203
         self.dim = self.data.shape[-1]  # 41
         self.device = device
@@ -36,11 +36,11 @@ class ODEDataset(Dataset):
         if diff:
             self.time = np.diff(self.time, prepend=self.time[:, 0, np.newaxis], axis=1)
         
-        assert self.time.shape == (self.len, self.time_steps)
+        assert self.time.shape == (self.total_len, self.time_steps)
         
         # Concat everything in the order of data, mask, time_steps in the last axis
         all_dataset = np.concatenate([self.data, self.mask, self.time[:, :, np.newaxis]], axis=-1)
-        assert all_dataset.shape == (self.len, self.time_steps, self.dim * 2 + 1)  # [8000, 203, 83]
+        assert all_dataset.shape == (self.total_len, self.time_steps, self.dim * 2 + 1)  # [8000, 203, 83]
 
         self.store = None
         # Perform 80:10:10 split for train/val/test datasets
@@ -50,6 +50,7 @@ class ODEDataset(Dataset):
         self.store = torch.tensor(train_dataset, device=device) if train_set else torch.tensor(val_dataset, device=device)
         if test_set:  # Test set for evaluation. Overrides train_set
             self.store = torch.tensor(test_dataset, device=device)
+        self.len = self.store.shape[0]  # num_samples out of 8000
 
         
     def __getitem__(self, index):
@@ -65,10 +66,11 @@ class ODEDataset(Dataset):
 
 
 class PhysionetDataModule(pl.LightningDataModule):
-    def __init__(self, batch_size, data_set):
+    def __init__(self, batch_size, data_set, diff):
         super().__init__()
         self.data_set = data_set
         self.batch_size = batch_size
+        self.diff = diff
 
     def setup(self, stage=None):
         self.data_train = ODEDataset(data_set=self.data_set, train_set=True, diff=self.diff)
@@ -94,3 +96,6 @@ if __name__ == '__main__':
     print(f"jumps shape: {x_jumps.shape}")  # [202]
     print(f"final_jump shape: {final_jump.shape}") # scalar
     print(f"y shape: {y.shape}")  # [82]
+
+    assert (x[:, -1] == x_jumps).all()  # Last dim of x should be x_jumps
+    print()
