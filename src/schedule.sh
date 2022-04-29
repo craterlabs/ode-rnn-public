@@ -46,4 +46,19 @@ mkdir lightning_logs
 # echo "Synthetic Run 0/0001: Default synthetic data 0.001"
 # python train.py --experiment syn --data_set "0.001" &> lightning_logs/synv00001.out &&
 
+# echo "Physionet Run 0: Default"
+# python train.py --experiment physionet &> lightning_logs/phyv0.out &&
+# echo "Physionet Run 1: adaptive_fixed"  &&
+# python train.py --experiment physionet --mode adaptive_fixed &> lightning_logs/phyv1.out  &&
+# echo "Physionet Run 2: adaptive_geometric" &&
+# python train.py --experiment physionet --mode adaptive_geometric &> lightning_logs/phyv2.out &&
+# echo "Physionet Run 3: Default, multi-gpu" &&
+# python train.py --experiment physionet --batch_size 25 --multi_gpu True --gpus 0,1 &> lightning_logs/phyv3.out &&
+# echo "Physionet Run 4: adaptive_fixed, multi-gpu" &&
+# python train.py --experiment physionet --mode adaptive_fixed --batch_size 25 --multi_gpu True --gpus 0,1 &> lightning_logs/phyv4.out &&
+# echo "Physionet Run 5: adaptive_geometric, multi-gpu" &&
+# python train.py --experiment physionet --mode adaptive_geometric --batch_size 25 --multi_gpu True --gpus 0,1 &> lightning_logs/phyv5.out &&
+# echo "Physionet Run 6: RNN bypass evolver" &&
+# python train.py --experiment physionet --bypass_evolver True &> lightning_logs/phyv6.out &&
+
 echo "Finished!"

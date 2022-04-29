@@ -299,7 +299,7 @@ class Model(pl.LightningModule):
         testY = torch.cat([x['testY'] for x in outputs], dim=0)
         avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
         avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
-        avg_r2_score = F.r2_score(output, testY)
+        avg_r2_score = 0 if self.experiment == 'physionet' else F.r2_score(output, testY)
         self.log('test_loss', avg_loss, sync_dist=True)
         self.log('test_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('test_l1_loss', avg_l1_loss, sync_dist=True)
