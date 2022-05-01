@@ -32,6 +32,8 @@ class ODEDataset(Dataset):
         self.dim = self.data.shape[-1]  # 41
         self.device = device
         
+        # Normalize time to [0, 1] (I forgot to do it during export)
+        self.time /= np.max(self.time)
         # Convert the time to time differences for ode_rnn
         if diff:
             self.time = np.diff(self.time, prepend=self.time[:, 0, np.newaxis], axis=1)
