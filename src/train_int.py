@@ -17,6 +17,7 @@ import pytorch_lightning as pl
 from model_int import ODE_RNN
 from dataloader import MujocoDataModule
 from dataloader_syn import SynDataModule
+from dataloader_phy import PhysionetDataModule
 from pytorch_lightning.callbacks import ModelCheckpoint
 from pytorch_lightning.callbacks.early_stopping import EarlyStopping
 
@@ -31,6 +32,8 @@ def main(hparams):
         dm = MujocoDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size)
     elif hparams.experiment == "syn":
         dm = SynDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size, diff=False)
+    elif hparams.experiment == "physionet":
+        dm = PhysionetDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size, diff=False)
     else:
         raise Exception('Invalid experiment!')
 
@@ -88,6 +91,8 @@ if __name__ == '__main__':
         params_file = 'params_int.json'
     elif hparams.experiment == 'syn':
         params_file = 'params_syn_int.json'
+    elif hparams.experiment == 'physionet':
+        params_file = 'params_phy_int.json'
     else:
         raise Exception('Invalid/unspecified experiment! Please check again (mujoco or syn)')
     
@@ -106,6 +111,7 @@ if __name__ == '__main__':
     solver: str = params['solver']
     step_size: float = params['step_size']
     num_epochs: int = params['num_epochs']
+    learning_rate: float = params['learning_rate']
     gpus: str = params['gpus'] if 'gpus' in params else '0'  # Specifying what GPUs you want to use, otherwise use gpu 0
 
     parser.add_argument('--input_dim', type=int, default=input_dim)
@@ -119,6 +125,7 @@ if __name__ == '__main__':
     parser.add_argument('--solver', type=str, default=solver)
     parser.add_argument('--step_size', type=float, default=step_size)
     parser.add_argument('--num_epochs', type=int, default=num_epochs)
+    parser.add_argument('--learning_rate', type=float, default=learning_rate)
     parser.add_argument('--gpus', type=str, default=gpus)
 
     # parse params
