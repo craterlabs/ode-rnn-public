@@ -10,5 +10,6 @@
     "solver": "euler",
     "step_size": 0.1,
     "num_epochs": 1000,
+    "learning_rate": 0.001,
     "gpus": "0"
 }

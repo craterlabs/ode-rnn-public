@@ -1,0 +1,15 @@
+{
+    "batch_size": 50,
+    "hidden_size": 20,
+    "sequence_length": 203,
+    "input_dim": 83,
+    "output_dim": 41,
+    "drop_out": 0,
+    "data_set": "data/physionet.h5",
+    "multi_gpu": false,
+    "solver": "euler",
+    "step_size": 0.005,
+    "num_epochs": 1000,
+    "learning_rate": 0.001,
+    "gpus": "0"
+}

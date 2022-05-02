@@ -21,4 +21,6 @@ mkdir lightning_logs
 # echo "Run 3: Syn 0.001" &&
 # python train_int.py --experiment syn --data_set "0.001" &> lightning_logs/synintv1.out &&
 
+# echo "Run physionet" &&
+# python train_int.py --experiment physionet &> lightning_logs/phyintv0.out &&
 echo "Finished!"
