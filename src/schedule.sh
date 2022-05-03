@@ -61,4 +61,8 @@ mkdir lightning_logs
 # echo "Physionet Run 6: RNN bypass evolver" &&
 # python train.py --experiment physionet --bypass_evolver True &> lightning_logs/phyv6.out &&
 
+# Spiral Tests
+# python train.py --experiment spiral &> lightning_logs/spiralv01.out &&
+# python train.py --experiment spiral --bypass_evolver True &> lightning_logs/spiralv61.out &&
+
 echo "Finished!"

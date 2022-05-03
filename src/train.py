@@ -18,6 +18,7 @@ from model import Model
 from dataloader import MujocoDataModule
 from dataloader_syn import SynDataModule
 from dataloader_phy import PhysionetDataModule
+from dataloader_spiral import SpiralDataModule
 from pytorch_lightning.callbacks import ModelCheckpoint
 from pytorch_lightning.callbacks.early_stopping import EarlyStopping
 
@@ -32,6 +33,8 @@ def main(hparams):
         dm = MujocoDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size)
     elif hparams.experiment == "syn":
         dm = SynDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size, diff=True)
+    elif hparams.experiment == "spiral":
+        dm = SpiralDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size, diff=True)
     elif hparams.experiment == "physionet":
         dm = PhysionetDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size, diff=True)
     else:
@@ -91,6 +94,8 @@ if __name__ == '__main__':
         params_file = 'params.json'
     elif hparams.experiment == 'syn':
         params_file = 'params_syn.json'
+    elif hparams.experiment == 'spiral':
+        params_file = 'params_spiral.json'
     elif hparams.experiment == 'physionet':
         params_file = 'params_phy.json'
     else:
