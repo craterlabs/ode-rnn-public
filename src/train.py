@@ -23,7 +23,7 @@ from pytorch_lightning.callbacks.early_stopping import EarlyStopping
 
 
 def main(hparams):
-    
+
     # Deterministicly fix random seeds
     pl.utilities.seed.seed_everything(0)
 
@@ -40,7 +40,7 @@ def main(hparams):
     # Pass hyperparameters:
     model = Model(hparams)
     print(f"Hyperparameters: {hparams}")
-      
+
     # monitor tracks the lowest val_loss to save model (best_loss)    
     checkpoint_callback = ModelCheckpoint(
         dirpath='lightning_logs',
@@ -73,12 +73,12 @@ def main(hparams):
                              min_epochs=50,
                              max_epochs=hparams.num_epochs, 
                              gpus=gpus)
-    
+
     # Train model
     trainer.fit(model, datamodule=dm) 
     trainer.test(model, datamodule=dm, ckpt_path='best')
     return model
-    
+
 if __name__ == '__main__':
     start_time = time.time()
     print(f"Run started at {datetime.now()}")
@@ -97,11 +97,11 @@ if __name__ == '__main__':
         params_file = 'params_mimic.json'
     else:
         raise Exception('Invalid/unspecified experiment! Please check again (mujoco or syn)')
-    
+
     with open(os.path.join('params', params_file), 'r') as f:
         params = json.load(f)
         f.close()
-    
+
     input_size: int = params['input_size']
     hidden_size: int = params['hidden_size']
     output_size: int = params['output_size']
@@ -137,8 +137,8 @@ if __name__ == '__main__':
 
     # parse params
     hparams, unknown = parser.parse_known_args()
-    
+
     model = main(hparams)
-    
+
     print(f"Run finished at {datetime.now()}")
     print(f"Training completed, total time: {time.time() - start_time} sec")

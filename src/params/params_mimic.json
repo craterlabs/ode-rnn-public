@@ -1,8 +1,8 @@
 {
     "input_size": 205,
     "sequence_length": 919,
-    "batch_size": 50,
-    "hidden_size": 20,
+    "batch_size": 100,
+    "hidden_size": 64,
     "output_size": 102,
     "dropout": false,
     "data_set": "data/mimic-iv.h5",

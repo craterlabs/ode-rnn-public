@@ -40,7 +40,7 @@ def main(hparams):
     # Pass hyperparameters:
     model = ODE_RNN(hparams)
     print(f"Hyperparameters: {hparams}")
-    
+
     # monitor tracks the lowest val_loss to save model (best_loss)    
     checkpoint_callback = ModelCheckpoint(
         dirpath='lightning_logs',
@@ -56,7 +56,7 @@ def main(hparams):
         patience=10,
         min_delta=0.00
     )
-     
+
     # Do NOT use multi_gpu because its much slower unless for testing purposes
     gpus = list(map(int, hparams.gpus.split(',')))  # cast string to list of ints
     if hparams.multi_gpu == True:
@@ -73,11 +73,11 @@ def main(hparams):
                              min_epochs=50,
                              max_epochs=hparams.num_epochs,
                              gpus=gpus)
-    
+
     trainer.fit(model, datamodule=dm)
     trainer.test(model, datamodule=dm, ckpt_path='best')
     return model
-    
+
 if __name__ == '__main__':
 
     start_time = time.time()
@@ -95,7 +95,7 @@ if __name__ == '__main__':
         params_file = 'params_phy_int.json'
     else:
         raise Exception('Invalid/unspecified experiment! Please check again (mujoco or syn)')
-    
+
     with open(os.path.join('params', params_file), 'r') as f:
         params = json.load(f)
         f.close()
@@ -130,7 +130,7 @@ if __name__ == '__main__':
 
     # parse params
     hparams, unknown = parser.parse_known_args()
-    
+
     model = main(hparams)
 
     print(f"Run finished at {datetime.now()}")
