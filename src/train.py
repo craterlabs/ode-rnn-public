@@ -32,7 +32,7 @@ def main(hparams):
         dm = MujocoDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size)
     elif hparams.experiment == "syn":
         dm = SynDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size, diff=True)
-    elif hparams.experiment == "physionet":
+    elif hparams.experiment in ["physionet", "mimic"]:
         dm = PhysionetDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size, diff=True)
     else:
         raise Exception('Invalid experiment!')
@@ -93,6 +93,8 @@ if __name__ == '__main__':
         params_file = 'params_syn.json'
     elif hparams.experiment == 'physionet':
         params_file = 'params_phy.json'
+    elif hparams.experiment == 'mimic':
+        params_file = 'params_mimic.json'
     else:
         raise Exception('Invalid/unspecified experiment! Please check again (mujoco or syn)')
     
