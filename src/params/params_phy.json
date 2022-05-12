@@ -13,5 +13,4 @@
     "learning_rate": 0.001,
     "mode": "fixed_dt",
     "gpus": "0"
-  }
-  
+}

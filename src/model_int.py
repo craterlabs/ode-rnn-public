@@ -19,13 +19,13 @@ class FeedForwardNetwork(nn.Module):  # Function for the ODE-Solver
         self.layer1 = nn.Linear(input_size, 2*input_size)
         self.relu = nn.ReLU()      
         self.layer2 = nn.Linear(2*input_size, input_size)  # Same size as input for Euler loop        
-        
+
     def forward(self, t, x):
         l1 = self.layer1(x)
         out_relu = self.relu(l1)
         output = self.layer2(out_relu)
         return output
-     
+
 class ODE_Evolver(nn.Module):
     def __init__(self, input_size, solver, step_size):
         super(ODE_Evolver, self).__init__()    
@@ -34,7 +34,7 @@ class ODE_Evolver(nn.Module):
         self.step_size = step_size
         for param in self.ff.parameters():
             param.requires_grad = True        
-        
+
     def forward(self, y0, t):
         if self.solver == "euler":
             pred_y = odeint(self.ff, y0, t, method=self.solver, options=dict(step_size=self.step_size))     
@@ -45,7 +45,7 @@ class ODE_Evolver(nn.Module):
 class ODE_RNN(pl.LightningModule):
     def __init__(self, hparams):
         super().__init__()
-        
+
         if torch.cuda.is_available():
             device = torch.device('cuda')
             print('Running on the GPU')
@@ -53,7 +53,7 @@ class ODE_RNN(pl.LightningModule):
         else:
             device = torch.device('cpu')
             print('Running on the CPU')
-            
+
         self.new_device = device
         ### Unpack Hyperparameters ####
         self.save_hyperparameters(hparams)
@@ -67,10 +67,10 @@ class ODE_RNN(pl.LightningModule):
         self.solver = self.hparams.solver
         self.learning_rate = self.hparams.learning_rate
         self.step_size = self.hparams.step_size  # Only applies for Euler solver
-        
+
         self.rnn = nn.GRU(input_size=self.input_dim, hidden_size=self.hidden_size, batch_first=True).to(self.new_device)
         self.evolver = ODE_Evolver(input_size=self.hidden_size, solver=self.solver, step_size=self.step_size).to(self.new_device)
-             
+
         self.output_ff = nn.Sequential(
             nn.Dropout(p=self.drop_prob),
             nn.Linear(in_features=self.hidden_size, out_features=2*self.hidden_size),
@@ -84,18 +84,18 @@ class ODE_RNN(pl.LightningModule):
                                                     sorted=True,
                                                     return_inverse=True)
         return combined_tt, inverse_indices
-    
+
     # Perform forward pass by alternating ODE evolver with RNN on the combined unique times across the batch
     def forward(self, input, train_time, final_jump):
         # Append final jump to jump array
         train_time = torch.cat((train_time, final_jump.unsqueeze(-1)), dim=1)
-        
+
         combined_tt, inverse_indices = self.get_unique_x(train_time)
 
         batch_size = input.shape[0]
         sequence_len = train_time.shape[1]
         input_dim = input.shape[2]
-        
+
         # Maps [batch, sequence position] to its location in combined_tt
         inverse_indices_batch = inverse_indices.view(-1, sequence_len)
         # For each batch entry, store the last sample that was sampled
@@ -105,9 +105,9 @@ class ODE_RNN(pl.LightningModule):
         # Stores the latest hidden state from the evolver
         evolver_output = torch.zeros([1, batch_size, self.hidden_size]).to(self.new_device)
         max_seq_index = sequence_len - 1
-        
+
         rnn_output_shape = rnn_output.shape[1]
-        
+
         for timestep in range(0, len(combined_tt)):
             if timestep > 0:
                 prev_and_cur_time = combined_tt[timestep-1:timestep+1]
@@ -130,7 +130,7 @@ class ODE_RNN(pl.LightningModule):
 
                 rnn_completed_samples = rnn_output[evolver_mask_input]
                 evolver_output[evolver_mask_output] = rnn_completed_samples
-                
+
             # Now perform RNN, only on samples that have features at the current time
             batch_mask = (current_offset_value == timestep) # which sequence in the batch has the same timestamp
 
@@ -143,7 +143,7 @@ class ODE_RNN(pl.LightningModule):
                 rnn_output = evolver_output.squeeze(0)
             else:
                 # If there are entries, mask them, apply RNN, and combine output with unchanged h
-            
+
                 # Use repeated masking to match the dimensions with input sequence dimensions
                 mask_for_train_input_seq = batch_mask.unsqueeze(1).repeat(1, input.shape[1], input_dim)
                 # Extract rows from the batch:
@@ -153,38 +153,36 @@ class ODE_RNN(pl.LightningModule):
                                              1, 
                                              seq_offset[batch_mask] \
                                              .unsqueeze(1).unsqueeze(1).repeat(1,1,input_dim).long())
-                    
+
                 mask_for_evolver = batch_mask.unsqueeze(1).repeat(1, self.hidden_size, 1)
-                
+
                 # 2-step mask for evolver:
                 evolver_temp = evolver_output[mask_for_evolver.permute(2,0,1)].view(-1, self.hidden_size)
                 evolver_temp = evolver_temp.unsqueeze(1).permute(1,0,2)
-                
+
                 # Apply RNN on the selected current_input:
                 out_rnn_batch, evolver_temp = self.rnn(current_input, evolver_temp)
-                        
+
                 # Update current out_rnn output value only for the masked rows in the batch:
                 mask_for_rnn_output = batch_mask.repeat(1, rnn_output_shape)
                 rnn_output[mask_for_rnn_output] = out_rnn_batch.view(1,-1)
-            
 
                 # Update the sequence offset for the masked rows on which processing has just been done.
                 max_index_tensor = torch.tensor([max_seq_index]).repeat(seq_offset[batch_mask].shape[0])
-                
+
                 # Don't overflow the index while updating sequence offset, increase index only till the max_seq_length
                 seq_offset[batch_mask] = torch.min(seq_offset[batch_mask] + 1, max_index_tensor.to(self.new_device).int() )
-                
 
         ### fully connected after all the timesteps for the last timestep prediction   
         output_pre = self.output_ff(rnn_output)
         output = output_pre.squeeze(0)
         assert list(output.shape) == [batch_size, self.output_dim]
         return output.squeeze(1)
-    
+
     def configure_optimizers(self):
         optimizer = torch.optim.Adam(self.parameters(), lr=self.learning_rate)
         return optimizer
-    
+
     def masked_loss(self, output, target, l1):
         """
         For Physionet and MIMIC only. Calculate MSE or L1 losses only on observed data
@@ -241,7 +239,7 @@ class ODE_RNN(pl.LightningModule):
         self.log('val_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('val_l1_loss', avg_l1_loss, sync_dist=True)
         self.log('val_r2_score', avg_r2_score, sync_dist=True)
-    
+
     def test_epoch_end(self, outputs):
         output = torch.cat([x['output'] for x in outputs], dim=0)
         testY = torch.cat([x['testY'] for x in outputs], dim=0)

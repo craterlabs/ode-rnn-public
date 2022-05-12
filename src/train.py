@@ -23,7 +23,7 @@ from pytorch_lightning.callbacks.early_stopping import EarlyStopping
 
 
 def main(hparams):
-    
+
     # Deterministicly fix random seeds
     pl.utilities.seed.seed_everything(0)
 
@@ -32,7 +32,7 @@ def main(hparams):
         dm = MujocoDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size)
     elif hparams.experiment == "syn":
         dm = SynDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size, diff=True)
-    elif hparams.experiment == "physionet":
+    elif hparams.experiment in ["physionet", "mimic"]:
         dm = PhysionetDataModule(data_set=hparams.data_set, batch_size=hparams.batch_size, diff=True)
     else:
         raise Exception('Invalid experiment!')
@@ -40,7 +40,7 @@ def main(hparams):
     # Pass hyperparameters:
     model = Model(hparams)
     print(f"Hyperparameters: {hparams}")
-      
+
     # monitor tracks the lowest val_loss to save model (best_loss)    
     checkpoint_callback = ModelCheckpoint(
         dirpath='lightning_logs',
@@ -73,12 +73,12 @@ def main(hparams):
                              min_epochs=50,
                              max_epochs=hparams.num_epochs, 
                              gpus=gpus)
-    
+
     # Train model
     trainer.fit(model, datamodule=dm) 
     trainer.test(model, datamodule=dm, ckpt_path='best')
     return model
-    
+
 if __name__ == '__main__':
     start_time = time.time()
     print(f"Run started at {datetime.now()}")
@@ -93,13 +93,15 @@ if __name__ == '__main__':
         params_file = 'params_syn.json'
     elif hparams.experiment == 'physionet':
         params_file = 'params_phy.json'
+    elif hparams.experiment == 'mimic':
+        params_file = 'params_mimic.json'
     else:
         raise Exception('Invalid/unspecified experiment! Please check again (mujoco or syn)')
-    
+
     with open(os.path.join('params', params_file), 'r') as f:
         params = json.load(f)
         f.close()
-    
+
     input_size: int = params['input_size']
     hidden_size: int = params['hidden_size']
     output_size: int = params['output_size']
@@ -121,7 +123,7 @@ if __name__ == '__main__':
     parser.add_argument('--step_size', type=float, default=step_size)
     parser.add_argument('--hidden_size', type=int, default=hidden_size)
     parser.add_argument('--output_size', type=int, default=output_size)
-    parser.add_argument('--dropout', type=bool, default=dropout)
+    parser.add_argument('--dropout', type=float, default=dropout)
     parser.add_argument('--data_set', type=str, default=data_set)
     parser.add_argument('--batch_size', type=int, default=batch_size)
     parser.add_argument('--sequence_length', type=int, default=sequence_length)
@@ -135,8 +137,8 @@ if __name__ == '__main__':
 
     # parse params
     hparams, unknown = parser.parse_known_args()
-    
+
     model = main(hparams)
-    
+
     print(f"Run finished at {datetime.now()}")
     print(f"Training completed, total time: {time.time() - start_time} sec")

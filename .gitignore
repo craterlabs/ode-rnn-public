@@ -13,6 +13,7 @@ lightning_logs*/
 *.pt
 *tar
 *.csv
+mimic-iv.h5
 
 ### macOS ###
 # General

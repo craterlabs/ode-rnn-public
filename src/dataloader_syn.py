@@ -18,16 +18,16 @@ class ODEDataset(Dataset):
     def __init__(self, data_set='', sequence_length=7,
                  test_validation_split=0.2, train_set=True, test_set=False,
                  rescale_all=False, device='cpu', diff=True):
-        
+
         super(ODEDataset, self).__init__()
-        
+
         dataset = []
         a = 1
         step = 0.001 if data_set == '0.001' else 0.1  # Remember to do it manually for old trained models
         print(f"Data time points step: {str(step)}")
         sequence_length = 50
         np.random.seed(0)
-        
+
         # Refer to Duvenaud Latent ODE paper for toy dataset generation
         for i in range(10000):
             omega = 2 * 3.14 * np.random.uniform(low=0.5, high=1.0)
@@ -55,7 +55,6 @@ class ODEDataset(Dataset):
         self.time_steps = self.store.shape[1]  # 50
         self.dim = self.store.shape[2]  # 15
         self.device = device
-        
 
     def __getitem__(self, index):
         x = self.store[index, 0:self.store.shape[1] - 1, :]  # Included x_jumps as well
@@ -64,7 +63,7 @@ class ODEDataset(Dataset):
         y = self.store[index, self.store.shape[1] - 1, 0:self.store.shape[2] - 1].squeeze()  # y should be scalar if 1D
         # Return the 'static' tensor as a zero tensor just to force the model to work
         return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype), y.to(output_dtype), torch.zeros(3).to(self.device)
- 
+
     def __len__(self):
         return self.len
 
@@ -80,7 +79,7 @@ class SynDataModule(pl.LightningDataModule):
             self.data_train = ODEDataset(data_set=self.data_set, train_set=True, diff=self.diff)
             self.data_val = ODEDataset(data_set=self.data_set, train_set=False, diff=self.diff)
             self.data_test = ODEDataset(data_set=self.data_set, train_set=False, test_set=True, diff=self.diff)
-        
+
         def train_dataloader(self):
             return DataLoader(self.data_train, batch_size=self.batch_size, shuffle=True, num_workers=5)
 

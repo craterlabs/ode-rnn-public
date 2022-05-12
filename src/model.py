@@ -14,12 +14,13 @@ import matplotlib.pyplot as plt
 
 class Evolver(nn.Module):
     # Hyperparameters are num_steps_adaptive for 'adaptive_fixed' mode and growth_factor for 'adaptive_geometric' mode
-    def __init__(self, input_size, step_size, device, mode='fixed_dt', num_steps_adaptive=5, dynamic_step_growth_factor=1.5):
+    def __init__(self, input_size, step_size, device, dropout, mode='fixed_dt', num_steps_adaptive=5, dynamic_step_growth_factor=1.5):
         super().__init__()
 
         self.device = device
         self.step_size = step_size
         self.mode = mode
+        self.dropout = dropout
         if mode == 'adaptive_fixed':
             print(f"Mode: {mode}, num_steps_adaptive: {num_steps_adaptive}")
             self.num_steps_adaptive = num_steps_adaptive
@@ -30,11 +31,20 @@ class Evolver(nn.Module):
         else:
             print(f"Mode: {mode}, step_size: {step_size}")
 
-        self.ff = nn.Sequential(
-            nn.Linear(in_features=input_size, out_features=2*input_size),
-            nn.ReLU(),
-            nn.Linear(in_features=2*input_size, out_features=input_size)
-        ).to(self.device)
+        if self.dropout > 0:
+            self.ff = nn.Sequential(
+                nn.Dropout(p=self.dropout),
+                nn.Linear(in_features=input_size, out_features=2*input_size),
+                nn.ReLU(),
+                nn.Dropout(p=self.dropout),
+                nn.Linear(in_features=2*input_size, out_features=input_size)
+            ).to(self.device)
+        else:
+            self.ff = nn.Sequential(
+                nn.Linear(in_features=input_size, out_features=2*input_size),
+                nn.ReLU(),
+                nn.Linear(in_features=2*input_size, out_features=input_size)
+            ).to(self.device)
 
 
     def forward(self, input, jumps):
@@ -50,7 +60,7 @@ class Evolver(nn.Module):
 
             num_steps_adaptive = self.num_steps_adaptive
             adaptive_time_step = (jumps / float(num_steps_adaptive)).view(-1, 1, 1)
-                        
+
             for i in range(0, num_steps_adaptive):
                 mask = (i * adaptive_time_step < jumps.view(-1, 1, 1))
                 a = self.ff(h)
@@ -93,14 +103,14 @@ class Evolver(nn.Module):
                 a = self.ff(h)
                 a = a*mask*self.step_size
                 h = h + a
-        
+
         return h
 
 
 
 class ODE_RNN(nn.Module):
 
-    def __init__(self, input_size, hidden_size, step_size, device, mode, bypass_evolver):
+    def __init__(self, input_size, hidden_size, step_size, device, mode, bypass_evolver, dropout):
         super().__init__()
 
         self.device = device
@@ -108,9 +118,11 @@ class ODE_RNN(nn.Module):
         self.hidden_size = hidden_size
         self.mode = mode
         self.bypass_evolver = bypass_evolver
+        self.dropout = dropout
 
         self.rnn = nn.GRU(input_size=input_size, hidden_size=hidden_size, batch_first=True).to(self.device)
-        self.evolver = Evolver(input_size=hidden_size, step_size=step_size, device=self.device, mode=self.mode).to(self.device)
+        self.evolver = Evolver(input_size=hidden_size, step_size=step_size, device=self.device, 
+                               mode=self.mode, dropout=self.dropout).to(self.device)
 
 
     def forward(self, input, jumps, initial_hidden_state=None):
@@ -144,7 +156,7 @@ class Model(pl.LightningModule):
 
     def __init__(self, hparams):
         super().__init__()
-        
+
         if torch.cuda.is_available():
             device = torch.device('cuda')
             print('Running on the GPU')
@@ -179,28 +191,16 @@ class Model(pl.LightningModule):
 
         self.rnn = ODE_RNN(input_size=self.hidden_size, hidden_size=self.hidden_size,
                            device=self.new_device, step_size=self.step_size, mode=self.mode, 
-                           bypass_evolver=self.bypass_evolver).to(self.new_device)
+                           bypass_evolver=self.bypass_evolver, dropout=self.dropout).to(self.new_device)
 
         self.output_evolver = Evolver(input_size=self.hidden_size, step_size=self.step_size,
-                                      device=self.new_device, mode=self.mode).to(self.new_device)
-        
+                                      device=self.new_device, mode=self.mode, dropout=self.dropout).to(self.new_device)
 
-        if self.dropout:
-            self.ff = nn.Sequential(
-                nn.Dropout(p=0.4),
-                nn.Linear(in_features=self.hidden_size, out_features=2*self.hidden_size),
-                nn.ReLU(),
-                nn.Dropout(p=0.4),
-                nn.Linear(in_features=2*self.hidden_size, out_features=self.output_size)
-            ).to(self.new_device)
-
-        else:
-            self.ff = nn.Sequential(
-                nn.Linear(in_features=self.hidden_size, out_features=2 * self.hidden_size),
-                nn.ReLU(),
-                nn.Linear(in_features=2 * self.hidden_size, out_features=self.output_size)
-            ).to(self.new_device)
-
+        self.ff = nn.Sequential(
+            nn.Linear(in_features=self.hidden_size, out_features=2 * self.hidden_size),
+            nn.ReLU(),
+            nn.Linear(in_features=2 * self.hidden_size, out_features=self.output_size)
+        ).to(self.new_device)
 
     def forward(self, input, input_jump, final_jump):
         # input = [batch_size, sequence_length, input_size]
@@ -209,7 +209,7 @@ class Model(pl.LightningModule):
         assert list(input.shape) == [batch_size, self.sequence_length, self.input_size]
         assert list(input_jump.shape) == [batch_size, self.sequence_length]
         assert list(final_jump.shape) == [batch_size]
-        
+
         jumps = input_jump
 
         embedded_input = self.embedding(input)
@@ -225,11 +225,11 @@ class Model(pl.LightningModule):
         output = y.squeeze()
         assert list(output.shape) == ([batch_size, self.output_size] if self.output_size > 1 else [batch_size])
         return output
-    
+
     def configure_optimizers(self):
         optimizer = torch.optim.Adam(self.parameters(), lr=self.learning_rate)
         return optimizer
-    
+
     def masked_loss(self, output, target, l1):
         """
         For Physionet and MIMIC only. Calculate MSE or L1 losses only on observed data
@@ -246,12 +246,11 @@ class Model(pl.LightningModule):
         loss_val = loss / mask.sum()
         return loss_val
 
-    
     def training_step(self, batch, batch_idx):
         trainX, trainX_jump, train_jump, trainY, _ = batch
         output = self.forward(trainX, trainX_jump, train_jump)  # Pass the x_jumps as separate argument
         
-        if self.experiment == 'physionet':
+        if self.experiment in ["physionet", "mimic"]:
             loss = self.masked_loss(output, trainY, l1=False)
             l1_loss = self.masked_loss(output, trainY, l1=True)
         else:
@@ -260,12 +259,12 @@ class Model(pl.LightningModule):
         self.log('train_loss', loss, sync_dist=True, on_epoch=True, on_step=False, prog_bar=True)
         self.log('train_l1_loss', l1_loss, sync_dist=True, on_step=False, on_epoch=True)
         return loss
-    
+
     def validation_step(self, batch, batch_idx):
         testX, testX_jump, test_jump, testY, _ = batch
         output = self.forward(testX, testX_jump, test_jump)
-        
-        if self.experiment == 'physionet':
+
+        if self.experiment in ["physionet", "mimic"]:
             loss = self.masked_loss(output, testY, l1=False)
             l1_loss = self.masked_loss(output, testY, l1=True)
         else:    
@@ -275,13 +274,13 @@ class Model(pl.LightningModule):
 
     def test_step(self, batch, batch_idx):
         return self.validation_step(batch, batch_idx)  # Just do the same as validation step
-    
+
     def validation_epoch_end(self, outputs):
         output = torch.cat([x['output'] for x in outputs], dim=0)
         testY = torch.cat([x['testY'] for x in outputs], dim=0)
         avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
         avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
-        avg_r2_score = 0 if self.experiment == 'physionet' else F.r2_score(output, testY)  # Avg of r2 scores isnt the right r2 score
+        avg_r2_score = 0.0 if self.experiment in ["physionet", "mimic"] else F.r2_score(output, testY)  # Avg of r2 scores isnt the right r2 score
         self.log('val_loss', avg_loss, sync_dist=True)
         self.log('val_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('val_l1_loss', avg_l1_loss, sync_dist=True)
@@ -293,13 +292,13 @@ class Model(pl.LightningModule):
             ax.scatter(output.cpu().numpy(), testY.cpu().numpy())
             ax.plot([0, 5], [0, 5])
             self.logger.experiment.add_figure('test', fig, self.current_epoch)
-    
+
     def test_epoch_end(self, outputs):
         output = torch.cat([x['output'] for x in outputs], dim=0)
         testY = torch.cat([x['testY'] for x in outputs], dim=0)
         avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
         avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
-        avg_r2_score = 0 if self.experiment == 'physionet' else F.r2_score(output, testY)
+        avg_r2_score = 0.0 if self.experiment in ["physionet", "mimic"] else F.r2_score(output, testY)
         self.log('test_loss', avg_loss, sync_dist=True)
         self.log('test_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('test_l1_loss', avg_l1_loss, sync_dist=True)

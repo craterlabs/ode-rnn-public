@@ -20,7 +20,7 @@ class ODEDataset(Dataset):
                  rescale_all=False, device='cpu', diff=True):
         # Please make sure to use the right dataset for the ode_rnn or odeint model
         super(ODEDataset, self).__init__()
-        
+
         h5f = h5py.File(dataset, 'r')
         dataset = h5f['dataset'][:]
         h5f.close()
@@ -37,7 +37,6 @@ class ODEDataset(Dataset):
         self.time_steps = self.store.shape[1]  # 50
         self.dim = self.store.shape[2]  # 15
         self.device = device
-        
 
     def __getitem__(self, index):
         x = self.store[index, 0:self.store.shape[1] - 1, :]  # Included x_jumps as well
@@ -46,7 +45,7 @@ class ODEDataset(Dataset):
         y = self.store[index, self.store.shape[1] - 1, 0:self.store.shape[2] - 1]
         # Return the 'static' tensor as a zero tensor just to force the model to work
         return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype), y.to(output_dtype), torch.zeros(3).to(self.device)
- 
+
     def __len__(self):
         return self.len
 
@@ -61,7 +60,7 @@ class MujocoDataModule(pl.LightningDataModule):
         self.data_train = ODEDataset(dataset=self.data_set, train_set=True)
         self.data_val = ODEDataset(dataset=self.data_set, train_set=False)
         self.data_test = ODEDataset(dataset=self.data_set, train_set=False, test_set=True)
-    
+
     def train_dataloader(self):
         return DataLoader(self.data_train, batch_size=self.batch_size, shuffle=True, num_workers=5)
 
