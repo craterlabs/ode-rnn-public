@@ -14,12 +14,13 @@ import matplotlib.pyplot as plt
 
 class Evolver(nn.Module):
     # Hyperparameters are num_steps_adaptive for 'adaptive_fixed' mode and growth_factor for 'adaptive_geometric' mode
-    def __init__(self, input_size, step_size, device, mode='fixed_dt', num_steps_adaptive=5, dynamic_step_growth_factor=1.5):
+    def __init__(self, input_size, step_size, device, dropout, mode='fixed_dt', num_steps_adaptive=5, dynamic_step_growth_factor=1.5):
         super().__init__()
 
         self.device = device
         self.step_size = step_size
         self.mode = mode
+        self.dropout = dropout
         if mode == 'adaptive_fixed':
             print(f"Mode: {mode}, num_steps_adaptive: {num_steps_adaptive}")
             self.num_steps_adaptive = num_steps_adaptive
@@ -30,11 +31,20 @@ class Evolver(nn.Module):
         else:
             print(f"Mode: {mode}, step_size: {step_size}")
 
-        self.ff = nn.Sequential(
-            nn.Linear(in_features=input_size, out_features=2*input_size),
-            nn.ReLU(),
-            nn.Linear(in_features=2*input_size, out_features=input_size)
-        ).to(self.device)
+        if self.dropout > 0:
+            self.ff = nn.Sequential(
+                nn.Dropout(p=self.dropout),
+                nn.Linear(in_features=input_size, out_features=2*input_size),
+                nn.ReLU(),
+                nn.Dropout(p=self.dropout),
+                nn.Linear(in_features=2*input_size, out_features=input_size)
+            ).to(self.device)
+        else:
+            self.ff = nn.Sequential(
+                nn.Linear(in_features=input_size, out_features=2*input_size),
+                nn.ReLU(),
+                nn.Linear(in_features=2*input_size, out_features=input_size)
+            ).to(self.device)
 
 
     def forward(self, input, jumps):
@@ -100,7 +110,7 @@ class Evolver(nn.Module):
 
 class ODE_RNN(nn.Module):
 
-    def __init__(self, input_size, hidden_size, step_size, device, mode, bypass_evolver):
+    def __init__(self, input_size, hidden_size, step_size, device, mode, bypass_evolver, dropout):
         super().__init__()
 
         self.device = device
@@ -108,9 +118,11 @@ class ODE_RNN(nn.Module):
         self.hidden_size = hidden_size
         self.mode = mode
         self.bypass_evolver = bypass_evolver
+        self.dropout = dropout
 
         self.rnn = nn.GRU(input_size=input_size, hidden_size=hidden_size, batch_first=True).to(self.device)
-        self.evolver = Evolver(input_size=hidden_size, step_size=step_size, device=self.device, mode=self.mode).to(self.device)
+        self.evolver = Evolver(input_size=hidden_size, step_size=step_size, device=self.device, 
+                               mode=self.mode, dropout=self.dropout).to(self.device)
 
 
     def forward(self, input, jumps, initial_hidden_state=None):
@@ -179,26 +191,16 @@ class Model(pl.LightningModule):
 
         self.rnn = ODE_RNN(input_size=self.hidden_size, hidden_size=self.hidden_size,
                            device=self.new_device, step_size=self.step_size, mode=self.mode, 
-                           bypass_evolver=self.bypass_evolver).to(self.new_device)
+                           bypass_evolver=self.bypass_evolver, dropout=self.dropout).to(self.new_device)
 
         self.output_evolver = Evolver(input_size=self.hidden_size, step_size=self.step_size,
-                                      device=self.new_device, mode=self.mode).to(self.new_device)
+                                      device=self.new_device, mode=self.mode, dropout=self.dropout).to(self.new_device)
 
-        if self.dropout:
-            self.ff = nn.Sequential(
-                nn.Dropout(p=0.4),
-                nn.Linear(in_features=self.hidden_size, out_features=2*self.hidden_size),
-                nn.ReLU(),
-                nn.Dropout(p=0.4),
-                nn.Linear(in_features=2*self.hidden_size, out_features=self.output_size)
-            ).to(self.new_device)
-
-        else:
-            self.ff = nn.Sequential(
-                nn.Linear(in_features=self.hidden_size, out_features=2 * self.hidden_size),
-                nn.ReLU(),
-                nn.Linear(in_features=2 * self.hidden_size, out_features=self.output_size)
-            ).to(self.new_device)
+        self.ff = nn.Sequential(
+            nn.Linear(in_features=self.hidden_size, out_features=2 * self.hidden_size),
+            nn.ReLU(),
+            nn.Linear(in_features=2 * self.hidden_size, out_features=self.output_size)
+        ).to(self.new_device)
 
     def forward(self, input, input_jump, final_jump):
         # input = [batch_size, sequence_length, input_size]

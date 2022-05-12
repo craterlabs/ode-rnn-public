@@ -123,7 +123,7 @@ if __name__ == '__main__':
     parser.add_argument('--step_size', type=float, default=step_size)
     parser.add_argument('--hidden_size', type=int, default=hidden_size)
     parser.add_argument('--output_size', type=int, default=output_size)
-    parser.add_argument('--dropout', type=bool, default=dropout)
+    parser.add_argument('--dropout', type=float, default=dropout)
     parser.add_argument('--data_set', type=str, default=data_set)
     parser.add_argument('--batch_size', type=int, default=batch_size)
     parser.add_argument('--sequence_length', type=int, default=sequence_length)
