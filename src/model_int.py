@@ -203,7 +203,7 @@ class ODE_RNN(pl.LightningModule):
         trainX, trainX_jump, train_jump, trainY, _ = batch
         output = self.forward(trainX, trainX_jump, train_jump)  # Pass the x_jumps as separate argument
 
-        if self.experiment == 'physionet':
+        if self.experiment in ["physionet", "mimic"]:
             loss = self.masked_loss(output, trainY, l1=False)
             l1_loss = self.masked_loss(output, trainY, l1=True)
         else:
@@ -218,7 +218,7 @@ class ODE_RNN(pl.LightningModule):
         testX, testX_jump, test_jump, testY, _ = batch
         output = self.forward(testX, testX_jump, test_jump)
 
-        if self.experiment == 'physionet':
+        if self.experiment in ["physionet", "mimic"]:
             loss = self.masked_loss(output, testY, l1=False)
             l1_loss = self.masked_loss(output, testY, l1=True)
         else:    
@@ -234,7 +234,7 @@ class ODE_RNN(pl.LightningModule):
         testY = torch.cat([x['testY'] for x in outputs], dim=0)
         avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
         avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
-        avg_r2_score = 0 if self.experiment == 'physionet' else F.r2_score(output, testY)  # Avg of r2 scores isnt the right r2 score
+        avg_r2_score = 0 if self.experiment in ["physionet", "mimic"] else F.r2_score(output, testY)  # Avg of r2 scores isnt the right r2 score
         self.log('val_loss', avg_loss, sync_dist=True)
         self.log('val_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('val_l1_loss', avg_l1_loss, sync_dist=True)
@@ -245,7 +245,7 @@ class ODE_RNN(pl.LightningModule):
         testY = torch.cat([x['testY'] for x in outputs], dim=0)
         avg_loss = torch.stack([x['val_loss'] for x in outputs]).mean()
         avg_l1_loss = torch.stack([x['val_l1_loss'] for x in outputs]).mean()
-        avg_r2_score = 0 if self.experiment == 'physionet' else F.r2_score(output, testY)
+        avg_r2_score = 0 if self.experiment in ["physionet", "mimic"] else F.r2_score(output, testY)
         self.log('test_loss', avg_loss, sync_dist=True)
         self.log('test_rmse_loss', avg_loss.sqrt(), sync_dist=True)
         self.log('test_l1_loss', avg_l1_loss, sync_dist=True)

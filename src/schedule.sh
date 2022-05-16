@@ -50,7 +50,9 @@ mkdir lightning_logs
 # python train.py --experiment physionet --bypass_evolver True &> lightning_logs/phyv6.out &&
 
 # echo "MIMIC-IV"
-python train.py --experiment mimic &> lightning_logs/mimicv0.out &&
+# python train.py --experiment mimic &> lightning_logs/mimicv0.out &&
+# python train.py --experiment mimic --mode adaptive_fixed &> lightning_logs/mimicv1.out  &&
+# python train.py --experiment mimic --mode adaptive_geometric &> lightning_logs/mimicv2.out 
 # python train.py --experiment mimic --gpu 1 --bypass_evolver True &> lightning_logs/mimicv6.out &&
 
 echo "Finished!"

@@ -23,4 +23,6 @@ mkdir lightning_logs
 
 # echo "Run physionet" &&
 # python train_int.py --experiment physionet &> lightning_logs/phyintv0.out &&
+
+# python train_int.py --experiment mimic &> lightning_logs/mimicintv0.out &&
 echo "Finished!"
