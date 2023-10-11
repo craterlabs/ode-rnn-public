@@ -13,6 +13,7 @@ import pytorch_lightning as pl
 
 output_dtype = torch.float32
 
+
 class ODEDataset(Dataset):
 
     def __init__(self, data_set='', sequence_length=7,
@@ -48,7 +49,8 @@ class ODEDataset(Dataset):
         train_dataset, test_val_dataset = train_test_split(dataset, test_size=test_validation_split, random_state=0)
         val_dataset, test_dataset = train_test_split(test_val_dataset, test_size=0.5, random_state=0)
 
-        self.store = torch.tensor(train_dataset, device=device) if train_set else torch.tensor(val_dataset, device=device)
+        self.store = torch.tensor(train_dataset, device=device) if train_set else  \
+            torch.tensor(val_dataset, device=device)
         if test_set:  # Test set for evaluation. Overrides train_set
             self.store = torch.tensor(test_dataset, device=device)
         self.len = self.store.shape[0]  # num_samples out of 10000
@@ -62,32 +64,33 @@ class ODEDataset(Dataset):
         final_jump = self.store[index, self.store.shape[1] - 1, self.store.shape[2] - 1]
         y = self.store[index, self.store.shape[1] - 1, 0:self.store.shape[2] - 1].squeeze()  # y should be scalar if 1D
         # Return the 'static' tensor as a zero tensor just to force the model to work
-        return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype), y.to(output_dtype), torch.zeros(3).to(self.device)
+        return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype),  \
+            y.to(output_dtype), torch.zeros(3).to(self.device)
 
     def __len__(self):
         return self.len
 
 
 class SynDataModule(pl.LightningDataModule):
-        def __init__(self, batch_size, data_set, diff):
-            super().__init__()
-            self.data_set = data_set
-            self.batch_size = batch_size
-            self.diff = diff
+    def __init__(self, batch_size, data_set, diff):
+        super().__init__()
+        self.data_set = data_set
+        self.batch_size = batch_size
+        self.diff = diff
 
-        def setup(self, stage=None):
-            self.data_train = ODEDataset(data_set=self.data_set, train_set=True, diff=self.diff)
-            self.data_val = ODEDataset(data_set=self.data_set, train_set=False, diff=self.diff)
-            self.data_test = ODEDataset(data_set=self.data_set, train_set=False, test_set=True, diff=self.diff)
+    def setup(self, stage=None):
+        self.data_train = ODEDataset(data_set=self.data_set, train_set=True, diff=self.diff)
+        self.data_val = ODEDataset(data_set=self.data_set, train_set=False, diff=self.diff)
+        self.data_test = ODEDataset(data_set=self.data_set, train_set=False, test_set=True, diff=self.diff)
 
-        def train_dataloader(self):
-            return DataLoader(self.data_train, batch_size=self.batch_size, shuffle=True, num_workers=5)
+    def train_dataloader(self):
+        return DataLoader(self.data_train, batch_size=self.batch_size, shuffle=True, num_workers=5)
 
-        def val_dataloader(self):
-            return DataLoader(self.data_val, batch_size=self.batch_size, shuffle=False, num_workers=5)
+    def val_dataloader(self):
+        return DataLoader(self.data_val, batch_size=self.batch_size, shuffle=False, num_workers=5)
 
-        def test_dataloader(self):
-            return DataLoader(self.data_test, batch_size=self.batch_size, shuffle=False, num_workers=5)
+    def test_dataloader(self):
+        return DataLoader(self.data_test, batch_size=self.batch_size, shuffle=False, num_workers=5)
 
 
 if __name__ == '__main__':
@@ -97,5 +100,5 @@ if __name__ == '__main__':
     x, x_jumps, final_jump, y, _ = dataset.__getitem__(0)
     print(f"x shape: {x.shape}")  # [49, 2]
     print(f"jumps shape: {x_jumps.shape}")  # [49]
-    print(f"final_jump shape: {final_jump.shape}") # scalar
+    print(f"final_jump shape: {final_jump.shape}")  # scalar
     print(f"y shape: {y.shape}")  # scalar

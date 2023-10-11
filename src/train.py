@@ -41,7 +41,7 @@ def main(hparams):
     model = Model(hparams)
     print(f"Hyperparameters: {hparams}")
 
-    # monitor tracks the lowest val_loss to save model (best_loss)    
+    # monitor tracks the lowest val_loss to save model (best_loss)
     checkpoint_callback = ModelCheckpoint(
         dirpath='lightning_logs',
         filename='ode_rnn_weights.ckpt',
@@ -59,25 +59,26 @@ def main(hparams):
 
     # Enabled multi-GPU
     gpus = list(map(int, hparams.gpus.split(',')))  # cast string to list of ints
-    if hparams.multi_gpu == True:
+    if hparams.multi_gpu:
         print("#######Training on multi-gpu")
         assert len(gpus) > 1, "Number of GPUs should be greater than 1"
         trainer = pl.Trainer(callbacks=[checkpoint_callback, early_stopping_callback],
                              min_epochs=50,
-                             max_epochs=hparams.num_epochs, 
+                             max_epochs=hparams.num_epochs,
                              gpus=gpus,
                              strategy='ddp')
     else:
         assert len(gpus) == 1,  "Number of GPUs should be equal to 1"
         trainer = pl.Trainer(callbacks=[checkpoint_callback, early_stopping_callback],
                              min_epochs=50,
-                             max_epochs=hparams.num_epochs, 
+                             max_epochs=hparams.num_epochs,
                              gpus=gpus)
 
     # Train model
-    trainer.fit(model, datamodule=dm) 
+    trainer.fit(model, datamodule=dm)
     trainer.test(model, datamodule=dm, ckpt_path='best')
     return model
+
 
 if __name__ == '__main__':
     start_time = time.time()
@@ -105,7 +106,7 @@ if __name__ == '__main__':
     input_size: int = params['input_size']
     hidden_size: int = params['hidden_size']
     output_size: int = params['output_size']
-    dropout: bool = params['dropout'] 
+    dropout: bool = params['dropout']
     data_set: str = params['data_set']
     batch_size: int = params['batch_size']  # Remember to divide the batch_size by num_gpu yourself if using multi_gpu
     sequence_length: int = params['sequence_length']

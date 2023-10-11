@@ -14,10 +14,11 @@ import numpy as np
 
 output_dtype = torch.float32
 
+
 class ODEDataset(Dataset):
 
     def __init__(self, data_set='data/physionet.h5',
-                 test_validation_split = 0.2, train_set=True, test_set=False,
+                 test_validation_split=0.2, train_set=True, test_set=False,
                  device='cpu', diff=True):
         super(ODEDataset, self).__init__()
 
@@ -49,7 +50,8 @@ class ODEDataset(Dataset):
         train_dataset, test_val_dataset = train_test_split(all_dataset, test_size=test_validation_split, random_state=0)
         val_dataset, test_dataset = train_test_split(test_val_dataset, test_size=0.5, random_state=0)
 
-        self.store = torch.tensor(train_dataset, device=device) if train_set else torch.tensor(val_dataset, device=device)
+        self.store = torch.tensor(train_dataset, device=device) if train_set else  \
+            torch.tensor(val_dataset, device=device)
         if test_set:  # Test set for evaluation. Overrides train_set
             self.store = torch.tensor(test_dataset, device=device)
         self.len = self.store.shape[0]  # num_samples out of 8000
@@ -60,7 +62,8 @@ class ODEDataset(Dataset):
         final_jump = self.store[index, self.store.shape[1] - 1, self.store.shape[2] - 1]
         y = self.store[index, self.store.shape[1] - 1, 0:self.store.shape[2] - 1]
         # Return the 'static' tensor as a zero tensor just to force the model to work
-        return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype), y.to(output_dtype), torch.zeros(3).to(self.device)
+        return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype),  \
+            y.to(output_dtype), torch.zeros(3).to(self.device)
 
     def __len__(self):
         return self.len
@@ -95,7 +98,7 @@ if __name__ == '__main__':
 
     print(f"x shape: {x.shape}")  # [202, 83]
     print(f"jumps shape: {x_jumps.shape}")  # [202]
-    print(f"final_jump shape: {final_jump.shape}") # scalar
+    print(f"final_jump shape: {final_jump.shape}")  # scalar
     print(f"y shape: {y.shape}")  # [82]
 
     assert (x[:, -1] == x_jumps).all()  # Last dim of x should be x_jumps

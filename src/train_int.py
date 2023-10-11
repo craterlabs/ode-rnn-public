@@ -41,7 +41,7 @@ def main(hparams):
     model = ODE_RNN(hparams)
     print(f"Hyperparameters: {hparams}")
 
-    # monitor tracks the lowest val_loss to save model (best_loss)    
+    # monitor tracks the lowest val_loss to save model (best_loss)
     checkpoint_callback = ModelCheckpoint(
         dirpath='lightning_logs',
         filename='ode_rnn_weights.ckpt',
@@ -59,7 +59,7 @@ def main(hparams):
 
     # Do NOT use multi_gpu because its much slower unless for testing purposes
     gpus = list(map(int, hparams.gpus.split(',')))  # cast string to list of ints
-    if hparams.multi_gpu == True:
+    if hparams.multi_gpu:
         print("#######Training on multi-gpu")
         assert len(gpus) > 1, "Number of GPUs should be greater than 1"
         trainer = pl.Trainer(callbacks=[checkpoint_callback, early_stopping_callback],
@@ -77,6 +77,7 @@ def main(hparams):
     trainer.fit(model, datamodule=dm)
     trainer.test(model, datamodule=dm, ckpt_path='best')
     return model
+
 
 if __name__ == '__main__':
 
@@ -105,7 +106,7 @@ if __name__ == '__main__':
     input_dim: int = params['input_dim']
     output_dim: int = params['output_dim']
     hidden_size: int = params['hidden_size']
-    drop_out: float = params['drop_out'] 
+    drop_out: float = params['drop_out']
     data_set: str = params['data_set']
     batch_size: int = params['batch_size']
     sequence_length: int = params['sequence_length']

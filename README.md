@@ -1,4 +1,5 @@
 # Crater Labs ODE_RNN
+Please install and use git-lfs to clone this repo to obtain the datasets with it
 
 ## Installation
 
