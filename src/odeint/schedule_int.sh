@@ -17,7 +17,7 @@ mkdir lightning_logs
 # python train_int.py --experiment mujoco --data_set "data/Mujoco_10_int.h5" --sequence_length 9 &> lightning_logs/intv1.out &&
 
 # echo "Run 2: Syn 0,1" &&
-# python train_int.py --experiment syn &> lightning_logs/synintv0.out &&
+python train_int.py --experiment syn &> lightning_logs/synintv0.out &&
 # echo "Run 3: Syn 0.001" &&
 # python train_int.py --experiment syn --data_set "0.001" &> lightning_logs/synintv1.out &&
 

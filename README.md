@@ -12,7 +12,9 @@ pip3 install -r requirements.txt
 ```
 
 ## Running
-Run `train.py` for our model and `train_int`.py for odeint model. Please specify which experiment (`syn` or `mujoco`) you want to run with `--experiment` flag  
+First change directory to `src` using `cd src` command.  
+Run `train.py` for our model. Please specify which experiment (`syn` or `mujoco`) you want to run with `--experiment` flag  
+For the odeint model, please `cd src/odeint` and run `train_int.py`
 Or run `my_run_schedule.sh` for our model or `schedule.sh` scripts for odeint to run the experiments you want.
 
 ## Contents
