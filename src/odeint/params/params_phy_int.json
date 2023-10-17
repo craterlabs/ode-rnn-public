@@ -5,7 +5,7 @@
     "input_dim": 83,
     "output_dim": 41,
     "drop_out": 0,
-    "data_set": "data/physionet.h5",
+    "data_set": "../data/physionet.h5",
     "multi_gpu": false,
     "solver": "euler",
     "step_size": 0.005,
