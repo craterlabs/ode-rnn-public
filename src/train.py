@@ -15,7 +15,7 @@ from argparse import ArgumentParser
 import pytorch_lightning as pl
 
 from model import Model
-from dataloader import MujocoDataModule
+from dataloader_mujoco import MujocoDataModule
 from dataloader_syn import SynDataModule
 from dataloader_phy import PhysionetDataModule
 from pytorch_lightning.callbacks import ModelCheckpoint
