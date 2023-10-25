@@ -18,7 +18,7 @@ class ODEDataset(Dataset):
 
     def __init__(self, data_set='', sequence_length=7,
                  test_validation_split=0.2, train_set=True, test_set=False,
-                 rescale_all=False, device='cpu', diff=True):
+                 device='cpu', diff=True):
 
         super(ODEDataset, self).__init__()
 
