@@ -111,7 +111,6 @@ if __name__ == '__main__':
     batch_size: int = params['batch_size']  # Remember to divide the batch_size by num_gpu yourself if using multi_gpu
     sequence_length: int = params['sequence_length']
     step_size: float = params['step_size']
-    rescale_all: bool = params['rescale_all']
     multi_gpu: bool = params['multi_gpu']
     num_epochs: int = params['num_epochs']
     learning_rate: float = params['learning_rate']
@@ -120,21 +119,35 @@ if __name__ == '__main__':
     bypass_evolver: bool = params['bypass_evolver'] if 'bypass_evolver' in params else False
     gpus: str = params['gpus'] if 'gpus' in params else '0'  # Specifying what GPUs you want to use, otherwise use gpu 0
 
-    parser.add_argument('--input_size', type=int, default=input_size)
-    parser.add_argument('--step_size', type=float, default=step_size)
-    parser.add_argument('--hidden_size', type=int, default=hidden_size)
-    parser.add_argument('--output_size', type=int, default=output_size)
-    parser.add_argument('--dropout', type=float, default=dropout)
-    parser.add_argument('--data_set', type=str, default=data_set)
-    parser.add_argument('--batch_size', type=int, default=batch_size)
-    parser.add_argument('--sequence_length', type=int, default=sequence_length)
-    parser.add_argument('--rescale_all', type=bool, default=rescale_all)
-    parser.add_argument('--multi_gpu', type=bool, default=multi_gpu)
-    parser.add_argument('--num_epochs', type=int, default=num_epochs)
-    parser.add_argument('--learning_rate', type=float, default=learning_rate)
-    parser.add_argument('--mode', type=str, default=mode)
-    parser.add_argument('--bypass_evolver', type=bool, default=bypass_evolver)
-    parser.add_argument('--gpus', type=str, default=gpus)
+    parser.add_argument('--input_size', type=int, default=input_size,
+                        help="Number of Input dimensions")
+    parser.add_argument('--step_size', type=float, default=step_size,
+                        help="Step size for the ODE evolver")
+    parser.add_argument('--hidden_size', type=int, default=hidden_size,
+                        help="Number of hidden dimensions for the neural network")
+    parser.add_argument('--output_size', type=int, default=output_size,
+                        help="Number of output dimensions")
+    parser.add_argument('--dropout', type=float, default=dropout,
+                        help="Dropout probability for the dropout layers")
+    parser.add_argument('--data_set', type=str, default=data_set,
+                        help="File path of the training dataset")
+    parser.add_argument('--batch_size', type=int, default=batch_size,
+                        help="Batch size for training/inference")
+    parser.add_argument('--sequence_length', type=int, default=sequence_length,
+                        help="Length of the sequence of the data for the ODE-RNN")
+    parser.add_argument('--multi_gpu', type=bool, default=multi_gpu,
+                        help="Use multi GPU or not")
+    parser.add_argument('--num_epochs', type=int, default=num_epochs,
+                        help="Number of training epochs")
+    parser.add_argument('--learning_rate', type=float, default=learning_rate,
+                        help="Learning rate for the optimizer")
+    parser.add_argument('--mode', type=str, default=mode,
+                        help="Mode of the ODE evolver. Choices: fixed_dt, adaptive_fixed, adaptive_geometric. \
+                        Default: fixed_dt")
+    parser.add_argument('--bypass_evolver', type=bool, default=bypass_evolver,
+                        help="Skip the ODE-RNN evolver for comparison purposes")
+    parser.add_argument('--gpus', type=str, default=gpus,
+                        help="Specify the number for which GPUs to use")
 
     # parse params
     hparams, unknown = parser.parse_known_args()

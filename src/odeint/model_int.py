@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-@author: Ahmed Khorshid, Ting Fung Lam, Yony Bresler, Khalid Eidoo
+@author: Ahmed Khorshid, Ting Fung Lam, Yony Bresler, Nausheen Fatma, Khalid Eidoo
 @license: Crater Labs (C)
 """
 import torch

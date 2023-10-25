@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 
 
 class Evolver(nn.Module):
+    # TODO well commented to match algorithm 3-5 of the paper
     # Hyperparameters are num_steps_adaptive for 'adaptive_fixed' mode and growth_factor for 'adaptive_geometric' mode
     def __init__(self, input_size, step_size, device, dropout, mode='fixed_dt', num_steps_adaptive=5,
                  dynamic_step_growth_factor=1.5):
@@ -62,6 +63,7 @@ class Evolver(nn.Module):
             adaptive_time_step = (jumps / float(num_steps_adaptive)).view(-1, 1, 1)
 
             for i in range(0, num_steps_adaptive):
+                # TODO explain what the mask is doing
                 mask = (i * adaptive_time_step < jumps.view(-1, 1, 1))
                 a = self.ff(h)
                 h = h + (a * mask * adaptive_time_step)
@@ -109,7 +111,7 @@ class Evolver(nn.Module):
 
 
 class ODE_RNN(nn.Module):
-
+    # Implements the for loop of the Algorithm 2 of the paper
     def __init__(self, input_size, hidden_size, step_size, device, mode, bypass_evolver, dropout):
         super().__init__()
 
@@ -151,7 +153,7 @@ class ODE_RNN(nn.Module):
 
 
 class Model(pl.LightningModule):
-
+    # Implements the entire Algorithm 2 of the paper
     def __init__(self, hparams):
         super().__init__()
 
@@ -175,7 +177,6 @@ class Model(pl.LightningModule):
         self.batch_size = self.hparams.batch_size
         self.sequence_length = self.hparams.sequence_length
         self.step_size = self.hparams.step_size
-        self.rescale_all = self.hparams.rescale_all
         self.mode = self.hparams.mode
         self.learning_rate = self.hparams.learning_rate
         self.bypass_evolver = self.hparams.bypass_evolver if 'bypass_evolver' in hparams else False
@@ -190,6 +191,7 @@ class Model(pl.LightningModule):
         self.rnn = ODE_RNN(input_size=self.hidden_size, hidden_size=self.hidden_size,
                            device=self.new_device, step_size=self.step_size, mode=self.mode,
                            bypass_evolver=self.bypass_evolver, dropout=self.dropout).to(self.new_device)
+        # TODO Rename self.rnn
 
         self.output_evolver = Evolver(input_size=self.hidden_size, step_size=self.step_size,
                                       device=self.new_device, mode=self.mode, dropout=self.dropout).to(self.new_device)
@@ -203,6 +205,7 @@ class Model(pl.LightningModule):
     def forward(self, input, input_jump, final_jump):
         # input = [batch_size, sequence_length, input_size]
         # jumps = [batch_size, sequence_length]
+        # TODO what final jump is? and shape
         batch_size = input.shape[0]
         assert list(input.shape) == [batch_size, self.sequence_length, self.input_size]
         assert list(input_jump.shape) == [batch_size, self.sequence_length]
@@ -245,6 +248,7 @@ class Model(pl.LightningModule):
         return loss_val
 
     def training_step(self, batch, batch_idx):
+        # TODO remove static
         trainX, trainX_jump, train_jump, trainY, _ = batch
         output = self.forward(trainX, trainX_jump, train_jump)  # Pass the x_jumps as separate argument
 
@@ -259,6 +263,8 @@ class Model(pl.LightningModule):
         return loss
 
     def validation_step(self, batch, batch_idx):
+        # TODO remove static
+
         testX, testX_jump, test_jump, testY, _ = batch
         output = self.forward(testX, testX_jump, test_jump)
 
