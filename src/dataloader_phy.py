@@ -28,9 +28,9 @@ class ODEDataset(Dataset):
         self.mask = h5f['mask'][:]
         h5f.close()
 
-        self.total_len = self.time.shape[0]  # 8000
-        self.time_steps = self.time.shape[1]  # 203
-        self.dim = self.data.shape[-1]  # 41
+        self.total_len = self.time.shape[0]  # 8000 by default
+        self.time_steps = self.time.shape[1]  # 203 by default
+        self.dim = self.data.shape[-1]  # 41 by default
         self.device = device
 
         # Normalize time to [0, 1] (I forgot to do it during export)
@@ -50,10 +50,11 @@ class ODEDataset(Dataset):
         train_dataset, test_val_dataset = train_test_split(all_dataset, test_size=test_validation_split, random_state=0)
         val_dataset, test_dataset = train_test_split(test_val_dataset, test_size=0.5, random_state=0)
 
-        self.store = torch.tensor(train_dataset, device=device) if train_set else  \
-            torch.tensor(val_dataset, device=device)
-        if test_set:  # Test set for evaluation. Overrides train_set
+        if test_set:
             self.store = torch.tensor(test_dataset, device=device)
+        else:
+            self.store = torch.tensor(train_dataset, device=device) if train_set else  \
+                torch.tensor(val_dataset, device=device)
         self.len = self.store.shape[0]  # num_samples out of 8000
 
     def __getitem__(self, index):
@@ -77,9 +78,12 @@ class PhysionetDataModule(pl.LightningDataModule):
         self.diff = diff
 
     def setup(self, stage=None):
-        self.data_train = ODEDataset(data_set=self.data_set, train_set=True, diff=self.diff)
-        self.data_val = ODEDataset(data_set=self.data_set, train_set=False, diff=self.diff)
-        self.data_test = ODEDataset(data_set=self.data_set, train_set=False, test_set=True, diff=self.diff)
+        # Using stage == 'test' will use less memory when testing the model
+        if stage == 'test':
+            self.data_test = ODEDataset(data_set=self.data_set, train_set=False, test_set=True, diff=self.diff)
+        else:
+            self.data_train = ODEDataset(data_set=self.data_set, train_set=True, diff=self.diff)
+            self.data_val = ODEDataset(data_set=self.data_set, train_set=False, diff=self.diff)
 
     def train_dataloader(self):
         return DataLoader(self.data_train, batch_size=self.batch_size, shuffle=True, num_workers=5)
