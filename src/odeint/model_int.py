@@ -204,7 +204,7 @@ class ODE_RNN(pl.LightningModule):
         return loss_val
 
     def training_step(self, batch, batch_idx):
-        trainX, trainX_jump, train_jump, trainY, _ = batch
+        trainX, trainX_jump, train_jump, trainY = batch
         output = self.forward(trainX, trainX_jump, train_jump)  # Pass the x_jumps as separate argument
 
         if self.experiment in ["physionet", "mimic"]:
@@ -219,7 +219,7 @@ class ODE_RNN(pl.LightningModule):
         return loss
 
     def validation_step(self, batch, batch_idx):
-        testX, testX_jump, test_jump, testY, _ = batch
+        testX, testX_jump, test_jump, testY = batch
         output = self.forward(testX, testX_jump, test_jump)
 
         if self.experiment in ["physionet", "mimic"]:
