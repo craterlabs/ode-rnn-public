@@ -42,16 +42,6 @@ python train.py --experiment syn --bypass_evolver True &> lightning_logs/synv6.o
 echo "Synthetic Run 0/0001: Default synthetic data 0.001 precision rounding"
 python train.py --experiment syn --data_set "0.001" &> lightning_logs/synv00001.out &&
 
-# Set of Physionet data experiments
-echo "Physionet"
-python train.py --experiment physionet &> lightning_logs/phyv0.out &&
-python train.py --experiment physionet --mode adaptive_fixed &> lightning_logs/phyv1.out  &&
-python train.py --experiment physionet --mode adaptive_geometric &> lightning_logs/phyv2.out &&
-python train.py --experiment physionet --batch_size 25 --multi_gpu True --gpus 0,1 &> lightning_logs/phyv3.out &&
-python train.py --experiment physionet --mode adaptive_fixed --batch_size 25 --multi_gpu True --gpus 0,1 &> lightning_logs/phyv4.out &&
-python train.py --experiment physionet --mode adaptive_geometric --batch_size 25 --multi_gpu True --gpus 0,1 &> lightning_logs/phyv5.out &&
-python train.py --experiment physionet --bypass_evolver True &> lightning_logs/phyv6.out &&
-
 # Set of MIMIC-IV data experiments
 echo "MIMIC-IV"
 python train.py --experiment mimic &> lightning_logs/mimicv0.out &&

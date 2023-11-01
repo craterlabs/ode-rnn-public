@@ -21,9 +21,6 @@ python train_int.py --experiment syn &> lightning_logs/synintv0.out &&
 echo "Run 3: Syn 0.001" &&
 python train_int.py --experiment syn --data_set "0.001" &> lightning_logs/synintv1.out &&
 
-echo "Run physionet" &&
-python train_int.py --experiment physionet &> lightning_logs/phyintv0.out &&
-
 echo "Run MIMIC" &&
 python train_int.py --experiment mimic &> lightning_logs/mimicintv0.out &&
 echo "Finished!"
