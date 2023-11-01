@@ -12,15 +12,20 @@ import pytorch_lightning as pl
 import h5py
 
 output_dtype = torch.float32
-# TODO rename to mujoco dataloader
 
 
 class ODEDataset(Dataset):
 
-    def __init__(self, dataset='data/Mujoco.h5', sequence_length=7,
+    def __init__(self, dataset='data/Mujoco.h5',
                  test_validation_split=0.2, train_set=True, test_set=False,
-                 device='cpu', diff=True):
-        # TODO Remove unused params, document remaining
+                 device='cpu'):
+        """
+        dataset: file path of the training dataset
+        test_validation_split: How much data to be used for validation and testing combined
+        train_set: Load training set data
+        test_set: Load test set data. If !(train_set, test_set) load validation set data
+        device: Where to load the data to
+        """
         # Please make sure to use the right dataset for the ode_rnn or odeint model
         super(ODEDataset, self).__init__()
 
@@ -43,15 +48,18 @@ class ODEDataset(Dataset):
         self.device = device
 
     def __getitem__(self, index):
-        # TODO explain x, x_jumps, final_jump
+        '''
+        x: data points x_i where i = 0 .. N - 1
+        x_jumps: corresponding time differences delta t_i where i = 0 .. N - 1
+        final jump: delta t_i where i = N
+        y: target truth value
+        '''
         x = self.store[index, 0:self.store.shape[1] - 1, :]  # Included x_jumps as well
         x_jumps = self.store[index, 0:self.store.shape[1] - 1, self.store.shape[2] - 1]
         final_jump = self.store[index, self.store.shape[1] - 1, self.store.shape[2] - 1]
         y = self.store[index, self.store.shape[1] - 1, 0:self.store.shape[2] - 1]
-        # Return the 'static' tensor as a zero tensor just to force the model to work
-        # TODO remove sttic tensor
         return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype), \
-            y.to(output_dtype), torch.zeros(3).to(self.device)
+            y.to(output_dtype)
 
     def __len__(self):
         return self.len

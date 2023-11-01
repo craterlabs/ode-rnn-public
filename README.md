@@ -16,7 +16,9 @@ First change directory to `src` using `cd src` command.
 Run `train.py` for our model. Please specify which experiment (`syn` or `mujoco`) you want to run with `--experiment` flag  
 For the odeint model, please `cd src/odeint` and run `train_int.py`
 Or run `my_run_schedule.sh` for our model or `schedule.sh` scripts for odeint to run the experiments you want.
-The test result after training will be recorded in the `.out` output file
+The test result after training will be recorded in the `.out` output file  
+We are using Nvidia PyTorch Release 21.10 Docker container image for our experiemnts.
+MIMIC experiments requires 163 GB of CPU memory for our environment.
 
 ## Contents
 `train.py` and `odeint/train_int.py` are execution files for our model and odeint respectively.  
