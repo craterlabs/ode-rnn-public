@@ -19,7 +19,11 @@ class ODEDataset(Dataset):
     def __init__(self, data_set='', sequence_length=7,
                  test_validation_split=0.2, train_set=True, test_set=False,
                  device='cpu', diff=True):
-
+        """
+        sequence_length: Length of generated sequence
+        diff: Convert time points t to time differences delta t for ODE_RNN model, otherwise for ODE int model
+        Refer to dataloader_mujoco.py for the rest of the parameters
+        """
         super(ODEDataset, self).__init__()
 
         dataset = []
@@ -63,9 +67,8 @@ class ODEDataset(Dataset):
         x_jumps = self.store[index, 0:self.store.shape[1] - 1, self.store.shape[2] - 1]
         final_jump = self.store[index, self.store.shape[1] - 1, self.store.shape[2] - 1]
         y = self.store[index, self.store.shape[1] - 1, 0:self.store.shape[2] - 1].squeeze()  # y should be scalar if 1D
-        # Return the 'static' tensor as a zero tensor just to force the model to work
         return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype),  \
-            y.to(output_dtype), torch.zeros(3).to(self.device)
+            y.to(output_dtype)
 
     def __len__(self):
         return self.len

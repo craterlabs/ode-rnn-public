@@ -62,9 +62,8 @@ class ODEDataset(Dataset):
         x_jumps = self.store[index, 0:self.store.shape[1] - 1, self.store.shape[2] - 1]
         final_jump = self.store[index, self.store.shape[1] - 1, self.store.shape[2] - 1]
         y = self.store[index, self.store.shape[1] - 1, 0:self.store.shape[2] - 1]
-        # Return the 'static' tensor as a zero tensor just to force the model to work
         return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype),  \
-            y.to(output_dtype), torch.zeros(3).to(self.device)
+            y.to(output_dtype)
 
     def __len__(self):
         return self.len
