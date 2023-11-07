@@ -17,7 +17,7 @@ output_dtype = torch.float32
 
 class ODEDataset(Dataset):
 
-    def __init__(self, data_set='data/physionet.h5',
+    def __init__(self, data_set='data/mimic-iv.h5',
                  test_validation_split=0.2, train_set=True, test_set=False,
                  device='cpu', diff=True):
         super(ODEDataset, self).__init__()
