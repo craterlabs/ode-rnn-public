@@ -103,10 +103,14 @@ class Evolver(nn.Module):
             max_steps = num_steps.max().item()
 
             for i in range(1, max_steps+1):
+                step_size_tensor = torch.tensor(self.step_size, device=self.device).repeat(jumps.shape)
+                cur_step_size = torch.min(step_size_tensor, jumps - (i - 1) * self.step_size)
+
                 mask = (i <= num_steps).float()
                 mask = mask.reshape(-1, 1, 1).repeat(1, 1, hidden_size)
+                cur_step_size = cur_step_size.reshape(-1, 1, 1).repeat(1, 1, hidden_size)
                 a = self.ff(h)  # FC Learning dh/dt
-                a = a*mask*self.step_size
+                a = a * mask * cur_step_size
                 h = h + a
 
         return h
