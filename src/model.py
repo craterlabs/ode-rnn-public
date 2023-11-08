@@ -13,7 +13,6 @@ import matplotlib.pyplot as plt
 
 
 class Evolver(nn.Module):
-    # TODO well commented to match algorithm 3-5 of the paper
     # Hyperparameters are num_steps_adaptive for 'adaptive_fixed' mode and growth_factor for 'adaptive_geometric' mode
     def __init__(self, input_size, step_size, device, dropout, mode='fixed_dt', num_steps_adaptive=5,
                  dynamic_step_growth_factor=1.5):
@@ -60,20 +59,22 @@ class Evolver(nn.Module):
         if self.mode == 'adaptive_fixed':
 
             num_steps_adaptive = self.num_steps_adaptive
+            # step size varies across mini-batch
             adaptive_time_step = (jumps / float(num_steps_adaptive)).view(-1, 1, 1)
 
             for i in range(0, num_steps_adaptive):
-                # TODO explain what the mask is doing
+                # The mask is used to prevent updating any hidden state once its respective delta_t_i is reached
                 mask = (i * adaptive_time_step < jumps.view(-1, 1, 1))
-                a = self.ff(h)
+                a = self.ff(h)  # FC Learning dh/dt
                 h = h + (a * mask * adaptive_time_step)
 
-        # Geometric sequence mode
+        # Geometric sequence mode. Refer to "Algorithm 5: Evolver module: adaptive geometric mode" of the paper
         elif self.mode == 'adaptive_geometric':
             growth_factor = self.dynamic_step_growth_factor
 
             # Since self.dynamic_step_growth_factor_log and "jumps" ended up on different cuda devices
             # I need to move self.dynamic_step_growth_factor_log to match with "jumps"
+            # Find geometric series steps needed for largest value
             num_iter = torch.log((growth_factor - 1) * jumps / self.step_size + 1) / \
                 self.dynamic_step_growth_factor_log.to(device=jumps.device)
 
@@ -85,25 +86,26 @@ class Evolver(nn.Module):
             cur_delta_t_counter[0] = self.step_size
 
             for i in range(max_iter):
-                # Step in the current delta t OR to the exact value needed to finish if its smaller than delta
+                # Prevent overshooting target time if s is too large
                 cur_delta = torch.min(cur_delta_t_counter, delta_t_remaining)
 
-                a = self.ff(h)
+                a = self.ff(h)  # FC Learning dh/dt
                 h = h + a * cur_delta
 
                 delta_t_remaining = delta_t_remaining - cur_delta
 
-                cur_delta_t_counter = cur_delta_t_counter * growth_factor
+                cur_delta_t_counter = cur_delta_t_counter * growth_factor  # Grow s by factor r
 
-        # Default current mode, fixed delta t's 'fixed_dt'
+        # Default current mode, fixed delta t's 'fixed_dt'.
+        # Refer to "Algorithm 3: Evolver module: Fixed dt mode" of the paper
         else:
-            num_steps = (jumps/self.step_size).long()
+            num_steps = (jumps/self.step_size).long()  # number of steps varies across mini-batch
             max_steps = num_steps.max().item()
 
             for i in range(1, max_steps+1):
                 mask = (i <= num_steps).float()
                 mask = mask.reshape(-1, 1, 1).repeat(1, 1, hidden_size)
-                a = self.ff(h)
+                a = self.ff(h)  # FC Learning dh/dt
                 a = a*mask*self.step_size
                 h = h + a
 
@@ -111,7 +113,7 @@ class Evolver(nn.Module):
 
 
 class ODE_RNN(nn.Module):
-    # Implements the for loop of the Algorithm 2 of the paper
+    # Implements the for loop of "Algorithm 2: Our batch efficient ODE-RNN" of the paper
     def __init__(self, input_size, hidden_size, step_size, device, mode, bypass_evolver, dropout):
         super().__init__()
 
@@ -145,7 +147,7 @@ class ODE_RNN(nn.Module):
                 j = jumps[:, i]
 
                 h = h.permute(1, 0, 2)
-                h = self.evolver(h, j)
+                h = self.evolver(h, j)  # Refer to Evolver Algorithm 3/4/5
                 h = h.permute(1, 0, 2)
             y, h = self.rnn(x, h)
             output[:, i:i+1, :] = y
@@ -153,7 +155,7 @@ class ODE_RNN(nn.Module):
 
 
 class Model(pl.LightningModule):
-    # Implements the entire Algorithm 2 of the paper
+    # Implements the entire "Algorithm 2: Our batch efficient ODE-RNN" of the paper
     def __init__(self, hparams):
         super().__init__()
 
@@ -188,10 +190,9 @@ class Model(pl.LightningModule):
 
         self.embedding = nn.Linear(in_features=self.input_size, out_features=self.hidden_size).to(self.new_device)
 
-        self.rnn = ODE_RNN(input_size=self.hidden_size, hidden_size=self.hidden_size,
-                           device=self.new_device, step_size=self.step_size, mode=self.mode,
-                           bypass_evolver=self.bypass_evolver, dropout=self.dropout).to(self.new_device)
-        # TODO Rename self.rnn
+        self.ode_rnn = ODE_RNN(input_size=self.hidden_size, hidden_size=self.hidden_size,
+                               device=self.new_device, step_size=self.step_size, mode=self.mode,
+                               bypass_evolver=self.bypass_evolver, dropout=self.dropout).to(self.new_device)
 
         self.output_evolver = Evolver(input_size=self.hidden_size, step_size=self.step_size,
                                       device=self.new_device, mode=self.mode, dropout=self.dropout).to(self.new_device)
@@ -215,14 +216,15 @@ class Model(pl.LightningModule):
 
         embedded_input = self.embedding(input)
 
-        rnn_output, _ = self.rnn(embedded_input, jumps)
+        rnn_output, _ = self.ode_rnn(embedded_input, jumps)
         x = rnn_output[:, -1:, :]
 
+        # Perform final-jump before making prediction
         if not self.bypass_evolver:
             h = self.output_evolver(x, final_jump)
-            y = self.ff(h)
+            y = self.ff(h)  # OutputNN
         else:
-            y = self.ff(x)
+            y = self.ff(x)  # OutputNN
         output = y.squeeze()
         assert list(output.shape) == ([batch_size, self.output_size] if self.output_size > 1 else [batch_size])
         return output
@@ -232,9 +234,7 @@ class Model(pl.LightningModule):
         return optimizer
 
     def masked_loss(self, output, target, l1):
-        """
-        For MIMIC only. Calculate MSE or L1 losses only on observed data
-        """
+        # For MIMIC only. Calculate MSE or L1 losses only on observed data
         dim = self.output_size
         mask = target[:, dim:]  # separate the mask from target
         target = target[:, :dim]

@@ -188,9 +188,7 @@ class ODE_RNN(pl.LightningModule):
         return optimizer
 
     def masked_loss(self, output, target, l1):
-        """
-        For MIMIC only. Calculate MSE or L1 losses only on observed data
-        """
+        # For MIMIC only. Calculate MSE or L1 losses only on observed data
         dim = self.output_dim
         mask = target[:, dim:]  # separate the mask from target
         target = target[:, :dim]
