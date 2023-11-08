@@ -28,7 +28,7 @@ class ODEDataset(Dataset):
 
         dataset = []
         a = 1
-        step = 0.001 if data_set == '0.001' else 0.1  # Remember to do it manually for old trained models
+        step = 0.001 if data_set == '0.001' else 0.1
         print(f"Data time points step: {str(step)}")
         sequence_length = 50
         np.random.seed(0)
