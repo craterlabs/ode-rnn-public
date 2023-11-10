@@ -103,6 +103,7 @@ class Evolver(nn.Module):
             max_steps = num_steps.max().item()
 
             for i in range(1, max_steps+1):
+                # Prevent overshooting target time if s is too large
                 step_size_tensor = torch.tensor(self.step_size, device=self.device).repeat(jumps.shape)
                 cur_step_size = torch.min(step_size_tensor, jumps - (i - 1) * self.step_size)
 

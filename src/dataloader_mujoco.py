@@ -27,6 +27,7 @@ class ODEDataset(Dataset):
         device: Where to load the data to
         """
         # Please make sure to use the right dataset for the ode_rnn or odeint model
+        # Use Mujoco.h5/Mujoco_10.h5 for ode_rnn and Mujoco_int.h5/Mujoco_10_int.h5 for odeint
         super(ODEDataset, self).__init__()
 
         h5f = h5py.File(dataset, 'r')
@@ -42,24 +43,24 @@ class ODEDataset(Dataset):
             torch.tensor(val_dataset, device=device)
         if test_set:  # Test set for evaluation. Overrides train_set
             self.store = torch.tensor(test_dataset, device=device)
-        self.len = self.store.shape[0]  # num_samples out of 10000
-        self.time_steps = self.store.shape[1]  # 50
-        self.dim = self.store.shape[2]  # 15
+        self.len = self.store.shape[0]  # num_samples out of 10000 by default
+        self.time_steps = self.store.shape[1]  # 50 by default
+        self.dim = self.store.shape[2]  # 15 by default
         self.device = device
 
     def __getitem__(self, index):
         '''
-        x: data points x_i where i = 0 .. N - 1
+        x: data points x_i where i = 0 .. N - 1, where N is the number of time steps (self.time_steps)
         x_jumps: corresponding time differences delta t_i where i = 0 .. N - 1
         final jump: delta t_i where i = N
         y: target truth value
         '''
-        x = self.store[index, 0:self.store.shape[1] - 1, :]  # Included x_jumps as well
+        x = self.store[index, 0:self.store.shape[1] - 1, :]  # Includes x_jumps as well
         x_jumps = self.store[index, 0:self.store.shape[1] - 1, self.store.shape[2] - 1]
         final_jump = self.store[index, self.store.shape[1] - 1, self.store.shape[2] - 1]
         y = self.store[index, self.store.shape[1] - 1, 0:self.store.shape[2] - 1]
-        return x.to(output_dtype), x_jumps.to(output_dtype), final_jump.to(output_dtype), \
-            y.to(output_dtype)
+        return x.to(output_dtype), x_jumps.to(output_dtype), \
+            final_jump.to(output_dtype), y.to(output_dtype)
 
     def __len__(self):
         return self.len
