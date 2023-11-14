@@ -1,3 +1,5 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """
 @author: Ahmed Khorshid, Ting Fung Lam, Yony Bresler, Khalid Eidoo
 @license: Crater Labs (C)
@@ -35,7 +37,7 @@ if __name__ == '__main__':
     data = None
     mask = None
     for patient in tqdm(df.ID.unique()):
-        # Combine all the data features and mask features of a patient, then time
+        # Combine all the data features and mask features of a patient, then combine the time feature
         for i in range(D):
             data = np.concatenate([data, np.array(df[df.ID == patient]['Value_label_' + str(i)])[:, None]],
                                   axis=-1) if i > 0  \
@@ -71,10 +73,7 @@ if __name__ == '__main__':
 
     filename = os.path.join(data_dir, 'mimic-iv.h5')
 
-    try:
-        os.makedirs(data_dir)
-    except FileExistsError:
-        pass
+    os.makedirs(data_dir, exist_ok=True)
 
     h5f = h5py.File(filename, 'w')
 

@@ -113,10 +113,10 @@ if __name__ == '__main__':
     print(f"Sample size: {dataset.__len__()}")
     x, x_jumps, final_jump, y, _ = dataset.__getitem__(0)
 
-    print(f"x shape: {x.shape}")  # [202, 83]
-    print(f"jumps shape: {x_jumps.shape}")  # [202]
-    print(f"final_jump shape: {final_jump.shape}")  # scalar
-    print(f"y shape: {y.shape}")  # [82]
+    print(f"x shape: {x.shape}")  # [202, 83] by default
+    print(f"jumps shape: {x_jumps.shape}")  # [202] by default
+    print(f"final_jump shape: {final_jump.shape}")  # scalar by default
+    print(f"y shape: {y.shape}")  # [82] by default
 
     assert (x[:, -1] == x_jumps).all()  # Last dim of x should be x_jumps
     print()

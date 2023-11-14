@@ -20,9 +20,13 @@ class ODEDataset(Dataset):
                  test_validation_split=0.2, train_set=True, test_set=False,
                  device='cpu', diff=True):
         """
+        dataset: file path of the training dataset
+        test_validation_split: How much data to be used for validation and testing combined
+        train_set: Load training set data
+        test_set: Load test set data. If !(train_set, test_set) load validation set data
+        device: Where to load the data to
         sequence_length: Length of generated sequence
         diff: Convert time points t to time differences delta t for ODE_RNN model, otherwise for ODE int model
-        Refer to dataloader_mujoco.py for the rest of the parameters
         """
         super(ODEDataset, self).__init__()
 
@@ -58,11 +62,17 @@ class ODEDataset(Dataset):
         if test_set:  # Test set for evaluation. Overrides train_set
             self.store = torch.tensor(test_dataset, device=device)
         self.len = self.store.shape[0]  # num_samples out of 10000
-        self.time_steps = self.store.shape[1]  # 50
-        self.dim = self.store.shape[2]  # 15
+        self.time_steps = self.store.shape[1]  # 50 by default
+        self.dim = self.store.shape[2]  # 15 by default
         self.device = device
 
     def __getitem__(self, index):
+        '''
+        x: data points x_i where i = 0 .. N - 1, where N is the number of time steps (self.time_steps)
+        x_jumps: corresponding time differences delta t_i where i = 0 .. N - 1
+        final jump: delta t_i where i = N
+        y: target truth value
+        '''
         x = self.store[index, 0:self.store.shape[1] - 1, :]  # Included x_jumps as well
         x_jumps = self.store[index, 0:self.store.shape[1] - 1, self.store.shape[2] - 1]
         final_jump = self.store[index, self.store.shape[1] - 1, self.store.shape[2] - 1]
@@ -101,7 +111,7 @@ if __name__ == '__main__':
     print(f"Sample size: {dataset.__len__()}")
 
     x, x_jumps, final_jump, y, _ = dataset.__getitem__(0)
-    print(f"x shape: {x.shape}")  # [49, 2]
-    print(f"jumps shape: {x_jumps.shape}")  # [49]
-    print(f"final_jump shape: {final_jump.shape}")  # scalar
-    print(f"y shape: {y.shape}")  # scalar
+    print(f"x shape: {x.shape}")  # [49, 2] by default
+    print(f"jumps shape: {x_jumps.shape}")  # [49] by default
+    print(f"final_jump shape: {final_jump.shape}")  # scalar by default
+    print(f"y shape: {y.shape}")  # scalar by default

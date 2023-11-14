@@ -16,6 +16,15 @@ class Evolver(nn.Module):
     # Hyperparameters are num_steps_adaptive for 'adaptive_fixed' mode and growth_factor for 'adaptive_geometric' mode
     def __init__(self, input_size, step_size, device, dropout, mode='fixed_dt', num_steps_adaptive=5,
                  dynamic_step_growth_factor=1.5):
+        """
+        input_size: Number of dimensions of the input data
+        step_size: The delta t's for each step for fixed_dt and adaptive_geometric modes
+        device: Where to store the data, weights etc.
+        dropout: Dropout probability for the dropout layers
+        mode: Which of the three modes according to the paper. Choices: fixed_dt, adaptive_fixed, adaptive_geometric
+        num_steps_adaptive: How many total ODE steps for the adaptive_fixed mode
+        dynamic_step_growth_factor: The growth factor r for adaptive_geometric mode according to the paper
+        """
         super().__init__()
 
         self.device = device
@@ -48,14 +57,12 @@ class Evolver(nn.Module):
             ).to(self.device)
 
     def forward(self, input, jumps):
-        # mask ~ [batch_size]
         # input ~ [batch_size, 1, input_size]
 
-        # batch_size = input.shape[0]
         hidden_size = input.shape[2]
         h = input
 
-        # Fixed number of steps N mode
+        # Fixed number of steps N mode. Refer to "Algorithm 4: Evolver module: adaptive fixed mode" of the paper
         if self.mode == 'adaptive_fixed':
 
             num_steps_adaptive = self.num_steps_adaptive
@@ -73,15 +80,17 @@ class Evolver(nn.Module):
             growth_factor = self.dynamic_step_growth_factor
 
             # Since self.dynamic_step_growth_factor_log and "jumps" ended up on different cuda devices
-            # I need to move self.dynamic_step_growth_factor_log to match with "jumps"
+            # Need to ensure self.dynamic_step_growth_factor_log and "jumps" are on the same device
             # Find geometric series steps needed for largest value
             num_iter = torch.log((growth_factor - 1) * jumps / self.step_size + 1) / \
                 self.dynamic_step_growth_factor_log.to(device=jumps.device)
 
             max_iter = torch.ceil(torch.max(num_iter)).to(torch.int)
 
+            # Keeps track of the remaining time difference, which is t - t_cur from the algorithm
             delta_t_remaining = jumps.view(-1, 1, 1)
 
+            # Dynamic step size for all the steps, which is s from the algorithm
             cur_delta_t_counter = torch.zeros_like(h[0:1, 0, 0])
             cur_delta_t_counter[0] = self.step_size
 
@@ -107,6 +116,7 @@ class Evolver(nn.Module):
                 step_size_tensor = torch.tensor(self.step_size, device=self.device).repeat(jumps.shape)
                 cur_step_size = torch.min(step_size_tensor, jumps - (i - 1) * self.step_size)
 
+                # The mask is used to prevent updating any hidden state once its respective delta_t_i is reached
                 mask = (i <= num_steps).float()
                 mask = mask.reshape(-1, 1, 1).repeat(1, 1, hidden_size)
                 cur_step_size = cur_step_size.reshape(-1, 1, 1).repeat(1, 1, hidden_size)
@@ -120,6 +130,14 @@ class Evolver(nn.Module):
 class ODE_RNN(nn.Module):
     # Implements the for loop of "Algorithm 2: Our batch efficient ODE-RNN" of the paper
     def __init__(self, input_size, hidden_size, step_size, device, mode, bypass_evolver, dropout):
+        """
+        input_size: Number of dimensions of the input data
+        step_size: The delta t's for each step for fixed_dt and adaptive_geometric modes
+        device: Where to store the data, weights etc.
+        dropout: Dropout probability for the dropout layers
+        mode: Which of the three modes according to the paper. Choices: fixed_dt, adaptive_fixed, adaptive_geometric
+        bypass_evolver: If True, bypasses the ODE evolver, resulting in a simple RNN
+        """
         super().__init__()
 
         self.device = device
@@ -211,7 +229,7 @@ class Model(pl.LightningModule):
     def forward(self, input, input_jump, final_jump):
         # input = [batch_size, sequence_length, input_size]
         # jumps = [batch_size, sequence_length]
-        # TODO what final jump is? and shape
+        # final_jump = [batch_size], which is {Δt_i} where i=N, and N is the number of steps
         batch_size = input.shape[0]
         assert list(input.shape) == [batch_size, self.sequence_length, self.input_size]
         assert list(input_jump.shape) == [batch_size, self.sequence_length]
@@ -221,6 +239,7 @@ class Model(pl.LightningModule):
 
         embedded_input = self.embedding(input)
 
+        # Perform main ODE-RNN evolution
         rnn_output, _ = self.ode_rnn(embedded_input, jumps)
         x = rnn_output[:, -1:, :]
 
@@ -253,8 +272,8 @@ class Model(pl.LightningModule):
         return loss_val
 
     def training_step(self, batch, batch_idx):
-        trainX, trainX_jump, train_jump, trainY = batch
-        output = self.forward(trainX, trainX_jump, train_jump)  # Pass the x_jumps as separate argument
+        trainX, trainX_jump, final_jump, trainY = batch
+        output = self.forward(trainX, trainX_jump, final_jump)  # Pass the x_jumps as separate argument
 
         if self.experiment == "mimic":
             loss = self.masked_loss(output, trainY, l1=False)
@@ -267,8 +286,8 @@ class Model(pl.LightningModule):
         return loss
 
     def validation_step(self, batch, batch_idx):
-        testX, testX_jump, test_jump, testY = batch
-        output = self.forward(testX, testX_jump, test_jump)
+        testX, testX_jump, final_jump, testY = batch
+        output = self.forward(testX, testX_jump, final_jump)
 
         if self.experiment == "mimic":
             loss = self.masked_loss(output, testY, l1=False)

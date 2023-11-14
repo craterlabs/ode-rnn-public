@@ -92,7 +92,7 @@ if __name__ == '__main__':
     print(f"Sample size: {dataset.__len__()}")
     x, x_jumps, final_jump, y, _ = dataset.__getitem__(0)
 
-    print(f"x shape: {x.shape}")  # [49, 15]
-    print(f"jumps shape: {x_jumps.shape}")  # [49]
-    print(f"final_jump shape: {final_jump.shape}")  # scalar
-    print(f"y shape: {y.shape}")  # [14]
+    print(f"x shape: {x.shape}")  # [49, 15] by default
+    print(f"jumps shape: {x_jumps.shape}")  # [49] by default
+    print(f"final_jump shape: {final_jump.shape}")  # scalar by default
+    print(f"y shape: {y.shape}")  # [14] by default
