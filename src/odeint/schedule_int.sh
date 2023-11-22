@@ -7,20 +7,24 @@
 # Use nohup on this to avoid interruptions
 # nohup sh schedule_int.sh > nohup.out &
 
-# If you want to switch to dopri5 solver: add --solver dopri5
-
 mkdir lightning_logs
 
-echo "Run 0: Mujuco 50" &&
-python train_int.py --experiment mujoco &> lightning_logs/intv0.out &&
-echo "Run 1: Mujoco 10" &&
-python train_int.py --experiment mujoco --data_set "../data/Mujoco_10_int.h5" --sequence_length 9 &> lightning_logs/intv1.out &&
+echo "Mujuco 50: euler solver" &&
+python train_int.py --experiment mujoco &> lightning_logs/mujoco50_euler.out &&
+echo "Mujuco 50: dopri5 solver" &&
+python train_int.py --experiment mujoco --solver dopri5 &> lightning_logs/mujoco50_dopri5.out &&
+echo "Mujoco 10: euler solver" &&
+python train_int.py --experiment mujoco --data_set "../data/Mujoco_10_int.h5" --sequence_length 9 &> lightning_logs/mujoco10_euler.out &&
+echo "Mujoco 10: dopri5 solver" &&
+python train_int.py --experiment mujoco --data_set "../data/Mujoco_10_int.h5" --sequence_length 9 --solver dopri5 &> lightning_logs/mujoco10_dopri5.out &&
 
-echo "Run 2: Syn 0.1" &&
-python train_int.py --experiment syn &> lightning_logs/synintv0.out &&
-echo "Run 3: Syn 0.001" &&
-python train_int.py --experiment syn --data_set "0.001" &> lightning_logs/synintv1.out &&
+echo "Synthetic w/ rounding 0.1: euler solver" &&
+python train_int.py --experiment syn &> lightning_logs/syn01_euler.out &&
+echo "Synthetic w/ rounding 0.1: dopri5 solver" &&
+python train_int.py --experiment syn --solver dopri5 &> lightning_logs/syn01_dopri5.out &&
+echo "Synthetic w/ rounding 0.001: euler solver" &&
+python train_int.py --experiment syn --data_set "0.001" &> lightning_logs/syn0001_euler.out &&
+echo "Synthetic w/ rounding 0.001: dopri5 solver" &&
+python train_int.py --experiment syn --data_set "0.001" --solver dopri5 &> lightning_logs/syn0001_dopri5.out &&
 
-echo "Run MIMIC" &&
-python train_int.py --experiment mimic &> lightning_logs/mimicintv0.out &&
 echo "Finished!"
