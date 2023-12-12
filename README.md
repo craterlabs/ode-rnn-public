@@ -1,8 +1,8 @@
-# Crater Labs ODE_RNN
+# Crater Labs ODE-RNN
 
 Repository implementing ‘Improved Batching Strategy For Irregular Time-Series ODE’ https://arxiv.org/abs/2207.05708
 
-This includes the implementation of our models, dataloader for the 3 experiments, as well as wrapper for ODE-RNN by Rubanova et al. (referred to as odeint).
+This includes the implementation of our models, dataloaders, as well as a wrapper for ODE-RNN by Rubanova et al. (referred to as odeint).
 
 
 ## Installation
@@ -15,17 +15,19 @@ pip install --upgrade pip wheel
 pip3 install torch==1.10.2+cu113 torchvision==0.11.3+cu113 torchaudio==0.10.2+cu113 -f https://download.pytorch.org/whl/torch/ -f https://download.pytorch.org/whl/torchvision -f https://download.pytorch.org/whl/torchaudio/
 pip3 install -r requirements.txt
 ```
-Note: Must use Python 3.6 - 3.9 and CUDA 11.3 for this version of Pytorch to work
 
+## Requirements
+
+* Python 3.6 - 3.9 and CUDA 11.3
+* Nvidia NGC PyTorch container 21.10 (nvcr.io/nvidia/pytorch:21.10-py3)
+* MIMIC experiments requires minimum of 163 GB of CPU memory
 
 ## Running
-* First change directory to `src` using `cd src` command.  
-* To run a single experiment, use `train.py` for our model. Please specify which experiment (e.g. `syn`) you want to run with `--experiment` flag  
-* For the odeint model, please `cd src/odeint` and run `train_int.py`,  
-* To run multiple experiemtns recreating the paper, run `src/schedule.sh` for our model or `src/odeint/schedule_int.sh` scripts for odeint. You may wish to edit the script to run a subset of the experiments.
+* Ensure you are in the source folder (`src/` for our model, `src/odeint` for odeint)
+* To run a single experiment, use `train.py` for our model, specifying which experiment you want to run with `--experiment [syn|mujoco|mimic]` flag  
+* To run multiple experiments recreating the paper, run `src/schedule.sh` for our model or `src/odeint/schedule_int.sh` scripts for odeint.
 * The test result after training will be recorded in the `.out` output file within the `lightning_logs` directory  
-* We are using Nvidia PyTorch Release 21.10 Docker container image for our experiments.
-* MIMIC experiments require 163 GB of CPU memory for our environment.
+
 
 ## Contents
 All files with `_int` suffix are for Duvenaud's ODE-RNN model, otherwise are for our own model.
