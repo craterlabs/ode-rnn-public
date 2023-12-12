@@ -7,8 +7,6 @@ This includes the implementation of our models, dataloaders, as well as a wrappe
 
 ## Installation
 
-Please install and use git-lfs to clone this repo to obtain the datasets with it.
-
 First, install Pytorch and its related packages, and then install `requirements.txt`.
 ```bash
 pip install --upgrade pip wheel
